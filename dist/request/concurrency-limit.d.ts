@@ -8,7 +8,9 @@ import { IRequest, IResponse, RequestOptions } from './request';
  * compete for the same slots.
  */
 export declare class ConcurrencyLimit {
-    private limit;
+    private readonly concurrency;
+    private active;
+    private readonly waiting;
     constructor(concurrency: number);
     run<T>(task: () => Promise<T>): Promise<T>;
 }
