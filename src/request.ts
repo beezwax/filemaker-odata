@@ -93,6 +93,9 @@ const NOT_CONNECTED_CODES = new Set([
   "EHOSTUNREACH",
   "ENETUNREACH",
   "UND_ERR_CONNECT_TIMEOUT",
+  "EADDRNOTAVAIL",
+  "ENETDOWN",
+  "EHOSTDOWN",
 ]);
 
 // Connections that failed once the request may have been sent.
@@ -104,6 +107,8 @@ const INTERRUPTED_CODES = new Set([
   "UND_ERR_SOCKET",
   "UND_ERR_HEADERS_TIMEOUT",
   "UND_ERR_BODY_TIMEOUT",
+  "ENETRESET",
+  "ENOBUFS",
 ]);
 
 // The first known error code in the error or its chain of causes.

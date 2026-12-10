@@ -345,6 +345,9 @@ describe("Request failure kind", () => {
       "EHOSTUNREACH",
       "ENETUNREACH",
       "UND_ERR_CONNECT_TIMEOUT",
+      "EADDRNOTAVAIL",
+      "ENETDOWN",
+      "EHOSTDOWN",
     ].map((code): Case => [code, fetchFailure(code), "not-connected"]),
     ...[
       "ECONNRESET",
@@ -354,6 +357,8 @@ describe("Request failure kind", () => {
       "UND_ERR_SOCKET",
       "UND_ERR_HEADERS_TIMEOUT",
       "UND_ERR_BODY_TIMEOUT",
+      "ENETRESET",
+      "ENOBUFS",
     ].map((code): Case => [code, fetchFailure(code), "interrupted"]),
     ["a code in a nested cause", nested("ECONNREFUSED"), "not-connected"],
     [
@@ -605,6 +610,7 @@ interface NodeHttp {
     once(event: "error", listener: (error: unknown) => void): void;
     address(): { port: number };
     close(): void;
+    closeAllConnections(): void;
   };
 }
 
@@ -623,6 +629,8 @@ describe("Request with the real fetch", () => {
     try {
       await run(`http://127.0.0.1:${server.address().port}/`);
     } finally {
+      // Stalled responses keep sockets open, which would hang close().
+      server.closeAllConnections();
       server.close();
     }
   };
@@ -642,6 +650,38 @@ describe("Request with the real fetch", () => {
 
         expect(error).toBeInstanceOf(RequestError);
         expect(error.failure).toBe("interrupted");
+      },
+    );
+  });
+
+  test("times out a response whose body stalls after the headers", async () => {
+    await withServer(
+      (_req, res) => {
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          "Content-Length": "100",
+        });
+        res.write("{", () => undefined);
+      },
+      async (url) => {
+        const started = Date.now();
+        const error = await errorOf(buildRequest(300).get(url));
+
+        expect(error).toBeInstanceOf(RequestTimeoutError);
+        expect(Date.now() - started).toBeLessThan(3000);
+      },
+    );
+  });
+
+  test("times out a server that never sends headers", async () => {
+    await withServer(
+      () => undefined,
+      async (url) => {
+        const started = Date.now();
+        const error = await errorOf(buildRequest(300).get(url));
+
+        expect(error).toBeInstanceOf(RequestTimeoutError);
+        expect(Date.now() - started).toBeLessThan(3000);
       },
     );
   });

@@ -7,7 +7,7 @@ class g extends Error {
     super(t), this.name = "RequestError", this.data = e, this.status = s?.status, this.contentType = s?.contentType, this.failure = s?.failure ?? "other";
   }
 }
-class v extends g {
+class O extends g {
   timeout;
   constructor(t) {
     super(`Request timed out after ${t} ms`, void 0, {
@@ -15,47 +15,52 @@ class v extends g {
     }), this.name = "RequestTimeoutError", this.timeout = t;
   }
 }
-const h = (r) => r instanceof g, O = (r) => r instanceof v, R = /* @__PURE__ */ new Set([
+const h = (r) => r instanceof g, v = (r) => r instanceof O, R = /* @__PURE__ */ new Set([
   "ECONNREFUSED",
   "ENOTFOUND",
   "EAI_AGAIN",
   "EHOSTUNREACH",
   "ENETUNREACH",
-  "UND_ERR_CONNECT_TIMEOUT"
-]), M = /* @__PURE__ */ new Set([
+  "UND_ERR_CONNECT_TIMEOUT",
+  "EADDRNOTAVAIL",
+  "ENETDOWN",
+  "EHOSTDOWN"
+]), N = /* @__PURE__ */ new Set([
   "ECONNRESET",
   "ECONNABORTED",
   "ETIMEDOUT",
   "EPIPE",
   "UND_ERR_SOCKET",
   "UND_ERR_HEADERS_TIMEOUT",
-  "UND_ERR_BODY_TIMEOUT"
-]), D = (r) => {
+  "UND_ERR_BODY_TIMEOUT",
+  "ENETRESET",
+  "ENOBUFS"
+]), q = (r) => {
   const t = /* @__PURE__ */ new Set();
   let e = r;
   for (; typeof e == "object" && e !== null; ) {
     if (t.has(e)) return;
     t.add(e);
     const { code: s, cause: i } = e;
-    if (typeof s == "string" && (R.has(s) || M.has(s)))
+    if (typeof s == "string" && (R.has(s) || N.has(s)))
       return s;
     e = i;
   }
-}, k = (r) => {
-  const t = D(r);
+}, M = (r) => {
+  const t = q(r);
   return t !== void 0 ? R.has(t) ? "not-connected" : "interrupted" : r instanceof TypeError && r.cause === void 0 ? "interrupted" : "other";
-}, $ = (r) => r instanceof Error ? r.message : String(r), N = (r) => Object.fromEntries(r), x = (r) => new TextDecoder().decode(r), C = (r) => {
+}, $ = (r) => r instanceof Error ? r.message : String(r), S = (r) => Object.fromEntries(r), x = (r) => new TextDecoder().decode(r), C = (r) => {
   if (r === "") return r;
   try {
     return JSON.parse(r);
   } catch {
     return r;
   }
-}, S = (r) => {
+}, k = (r) => {
   const { Buffer: t } = globalThis;
   return t ? t.from(r.buffer, r.byteOffset, r.byteLength) : r.buffer;
 }, P = (r, t = "json") => {
-  if (t === "arraybuffer") return S(r);
+  if (t === "arraybuffer") return k(r);
   const e = x(r);
   return t === "text" ? e : C(e);
 }, L = (r) => {
@@ -77,7 +82,7 @@ const h = (r) => r instanceof g, O = (r) => r instanceof v, R = /* @__PURE__ */ 
     onChunk: i,
     // Our timer aborting the request surfaces as some other error, which the
     // timeout replaces.
-    error: (n) => e ? new v(r) : n,
+    error: (n) => e ? new O(r) : n,
     stop: () => clearTimeout(s)
   };
 }, j = async (r, t) => {
@@ -149,7 +154,7 @@ class I {
       n = await fetch(t, e);
     } catch (a) {
       throw new g($(a), void 0, {
-        failure: k(a)
+        failure: M(a)
       });
     }
     let o;
@@ -163,7 +168,7 @@ class I {
     if (!n.ok) throw m(n, o);
     return {
       data: P(o, s),
-      headers: N(n.headers)
+      headers: S(n.headers)
     };
   }
   async get(t, e) {
@@ -307,7 +312,7 @@ class xt {
     )).data.response.token ?? null;
   }
 }
-class X {
+class B {
   config;
   table;
   record;
@@ -354,7 +359,7 @@ Content-Length: ${this.byteLength(n)}\r
     return new TextEncoder().encode(t).byteLength;
   }
 }
-class B {
+class X {
   config;
   table;
   record;
@@ -452,7 +457,7 @@ class G {
     record: e
   }) {
     return this.operations.push(
-      new X({
+      new B({
         config: this.config,
         table: t,
         record: e
@@ -461,7 +466,7 @@ class G {
   }
   create({ table: t, record: e }) {
     return this.operations.push(
-      new B({
+      new X({
         config: this.config,
         table: t,
         record: e
@@ -726,10 +731,10 @@ Content-Type: multipart/mixed; boundary=${s}\r
 const Y = (r, t) => {
   const e = Object.entries(t?.headers ?? {}).map(([s, i]) => [s.toLowerCase(), i]).sort(([s], [i]) => s < i ? -1 : s > i ? 1 : 0);
   return JSON.stringify([r, t?.responseType ?? null, e]);
-}, K = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
+}, W = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
   r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength)
 ) : Uint8Array.prototype.slice.call(r) : structuredClone(r);
-class Q {
+class K {
   inner;
   inFlight = /* @__PURE__ */ new Map();
   constructor(t) {
@@ -741,7 +746,7 @@ class Q {
       return i.then((a) => ({
         ...a,
         headers: { ...a.headers },
-        data: K(a.data)
+        data: W(a.data)
       }));
     const n = this.inner.get(t, e);
     this.inFlight.set(s, n);
@@ -758,8 +763,8 @@ class Q {
     this.inFlight.clear();
   }
 }
-const W = /* @__PURE__ */ new Set([500, 502, 503, 504]), Z = /* @__PURE__ */ new Set([500, 503]), tt = ({ status: r, contentType: t }) => r !== void 0 && Z.has(r) && (!t || t.includes("text/html")), F = (r) => h(r) && !O(r) && (r.failure === "not-connected" || r.failure === "response" && tt(r)), et = (r) => O(r) || F(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && W.has(r.status)), rt = 250, st = 3e4;
-function A(r) {
+const Q = /* @__PURE__ */ new Set([500, 502, 503, 504]), Z = /* @__PURE__ */ new Set([500, 503]), tt = ({ status: r, contentType: t }) => r !== void 0 && Z.has(r) && (!t || t.includes("text/html")), A = (r) => h(r) && !v(r) && (r.failure === "not-connected" || r.failure === "response" && tt(r)), et = (r) => v(r) || A(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && Q.has(r.status)), rt = 250, st = 3e4;
+function F(r) {
   if (typeof r != "number" || !Number.isInteger(r) || r < 0)
     throw new RangeError("retries must be a non-negative integer");
 }
@@ -770,7 +775,7 @@ class ot {
   baseDelay;
   logger;
   constructor(t, { retries: e, baseDelay: s = rt, logger: i }) {
-    if (A(e), !it(s))
+    if (F(e), !it(s))
       throw new RangeError("baseDelay must be a non-negative number");
     this.inner = t, this.retries = e, this.baseDelay = s, this.logger = i;
   }
@@ -786,7 +791,7 @@ class ot {
     return this.attempt(
       "POST",
       t,
-      F,
+      A,
       () => this.inner.post(t, e, s)
     );
   }
@@ -991,7 +996,7 @@ class It {
     timeout: a,
     retries: c = 1
   }) {
-    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new ft(), this.dedupe = n, this.concurrencyLimit = pt(o) ? new lt(o) : void 0, this.timeout = gt(a), A(c), this.retries = c;
+    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new ft(), this.dedupe = n, this.concurrencyLimit = pt(o) ? new lt(o) : void 0, this.timeout = gt(a), F(c), this.retries = c;
   }
   /**
    * Creates a FileMaker instance configured with basic authentication.
@@ -1047,7 +1052,7 @@ class It {
   // dedupe, so callers sharing a deduplicated read do not take a slot.
   decorate(t) {
     let e = t;
-    return this.concurrencyLimit !== void 0 && (e = new dt(e, this.concurrencyLimit)), this.dedupe && (e = new Q(e)), e;
+    return this.concurrencyLimit !== void 0 && (e = new dt(e, this.concurrencyLimit)), this.dedupe && (e = new K(e)), e;
   }
   /**
    * Initiates the OAuth authentication flow by generating the OAuth URL.
@@ -1103,7 +1108,7 @@ class It {
     return `https://${this.server}/fmi/odata/v4/${this.database}/${t}`;
   }
 }
-const q = (r) => {
+const D = (r) => {
   if (typeof r != "string") throw new TypeError("Invalid OData string");
   return `'${r.replaceAll("'", "''")}'`;
 }, yt = /^[+-]?(?:\d+|\d+\.\d+|\.\d+)$/, wt = (r) => {
@@ -1132,25 +1137,25 @@ const q = (r) => {
 }, Tt = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, Et = (r) => {
   if (typeof r != "string") throw new TypeError("Invalid OData UUID");
   if (!Tt.test(r)) throw new TypeError("Invalid OData UUID");
-  return q(r);
-}, vt = /^[A-Za-z0-9 _-]+$/, Ot = (r) => {
+  return D(r);
+}, Ot = /^[A-Za-z0-9 _-]+$/, vt = (r) => {
   if (typeof r != "string")
     throw new TypeError("Invalid OData identifier");
-  if (!vt.test(r))
+  if (!Ot.test(r))
     throw new TypeError("Invalid OData identifier");
   return `"${r}"`;
-}, Ft = {
-  string: q,
+}, At = {
+  string: D,
   number: wt,
   integer: mt,
   boolean: bt,
   uuid: Et,
-  identifier: Ot
+  identifier: vt
 };
 export {
   lt as ConcurrencyLimit,
   dt as ConcurrencyLimitRequest,
-  Q as DedupeRequest,
+  K as DedupeRequest,
   J as FileMaker,
   xt as FileMakerAuthenticator,
   _ as FileMakerBasicCredentials,
@@ -1161,9 +1166,9 @@ export {
   w as NullFileMakerCredentials,
   Ct as NullLogger,
   g as RequestError,
-  v as RequestTimeoutError,
+  O as RequestTimeoutError,
   ot as RetryRequest,
   h as isRequestError,
-  O as isRequestTimeoutError,
-  Ft as odata
+  v as isRequestTimeoutError,
+  At as odata
 };
