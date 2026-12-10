@@ -105,7 +105,7 @@ export class FileMakerAuthenticator {
     requestId: string;
     identifier: string;
   }) {
-    const response = await this.request.post(this.url("sessions"), {
+    const response = await this.request.post(this.url("sessions"), null, {
       headers: {
         "Content-Type": "application/json",
         "X-FM-Data-OAuth-Request-Id": requestId,
@@ -129,6 +129,7 @@ export class FileMakerAuthenticator {
   }): Promise<string | null> {
     const response = await this.request.post<{ response: { token: string } }>(
       this.url("sessions"),
+      null,
       {
         headers: {
           "Content-Type": "application/json",

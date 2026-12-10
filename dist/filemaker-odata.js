@@ -285,7 +285,7 @@ class xt {
     requestId: t,
     identifier: e
   }) {
-    return (await this.request.post(this.url("sessions"), {
+    return (await this.request.post(this.url("sessions"), null, {
       headers: {
         "Content-Type": "application/json",
         "X-FM-Data-OAuth-Request-Id": t,
@@ -303,6 +303,7 @@ class xt {
   }) {
     return (await this.request.post(
       this.url("sessions"),
+      null,
       {
         headers: {
           "Content-Type": "application/json",
