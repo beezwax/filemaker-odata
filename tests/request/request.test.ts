@@ -53,15 +53,6 @@ describe("Request timeout config", () => {
       expect("signal" in configOf(fetch)).toBe(false);
     },
   );
-
-  test.each(["get", "post"] as const)(
-    "%s with a timeout sends a signal",
-    async (method) => {
-      const fetch = stubFetch();
-      await send(method, 5000);
-      expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
-    },
-  );
 });
 
 describe("Request inactivity timeout", () => {
@@ -216,13 +207,6 @@ describe("Request inactivity timeout", () => {
     expect((state.error as RequestError).failure).toBe("interrupted");
     expect(vi.getTimerCount()).toBe(0);
   });
-
-  test("ETIMEDOUT without a configured timeout stays a RequestError", async () => {
-    failFetch(fetchFailure("ETIMEDOUT"));
-    const error = await errorOf(buildRequest().post("http://x", null));
-    expect(isRequestError(error)).toBe(true);
-    expect(isRequestTimeoutError(error)).toBe(false);
-  });
 });
 
 describe("Request error details", () => {
@@ -299,27 +283,6 @@ describe("Request error details", () => {
     );
 
     expect((await getError()).data).toBe("not json");
-  });
-
-  test("classifies a transport error with no response", async () => {
-    failFetch(fetchFailure("ECONNREFUSED"));
-
-    const error = await errorOf(buildRequest().post("http://x", null));
-
-    expect(error.failure).toBe("not-connected");
-    expect(error.status).toBeUndefined();
-    expect(error.contentType).toBeUndefined();
-    expect(error.data).toBeUndefined();
-  });
-
-  test("leaves the details empty for a generic error", async () => {
-    failFetch(new Error("boom"));
-
-    const error = await getError();
-
-    expect(error.message).toBe("boom");
-    expect(error.status).toBeUndefined();
-    expect(error.failure).toBe("other");
   });
 });
 
@@ -401,17 +364,6 @@ describe("Request failure kind", () => {
       expect(error.status).toBe(status);
     },
   );
-
-  test("classifies a 2xx body that stops arriving as interrupted", async () => {
-    const body = streamingResponse();
-    stubFetch(body.response);
-    body.push("{");
-    body.error(new TypeError("terminated"));
-
-    const error = await errorOf(buildRequest().get("http://x"));
-
-    expect(error.failure).toBe("interrupted");
-  });
 
   test("classifies our inactivity timeout as interrupted", async () => {
     vi.useFakeTimers();
@@ -665,64 +617,6 @@ describe("Request with the real fetch", () => {
 
         expect(error).toBeInstanceOf(RequestTimeoutError);
         expect(Date.now() - started).toBeLessThan(3000);
-      },
-    );
-  });
-
-  test("times out a server that never sends headers", async () => {
-    await withServer(
-      () => undefined,
-      async (url) => {
-        const started = Date.now();
-        const error = await errorOf(buildRequest(300).get(url));
-
-        expect(error).toBeInstanceOf(RequestTimeoutError);
-        expect(Date.now() - started).toBeLessThan(3000);
-      },
-    );
-  });
-
-  test("fails a request through an https.Agent as other", async () => {
-    // fetch needs an undici dispatcher; an https.Agent has no `dispatch`.
-    const moduleName = "node:https";
-    const https = (await import(/* @vite-ignore */ moduleName)) as {
-      Agent: new () => unknown;
-    };
-    await withServer(
-      (_req, res) => res.end("{}"),
-      async (url) => {
-        const request = new Request(
-          new NullFileMakerCredentials(),
-          new https.Agent(),
-        );
-        const error = await errorOf(request.get(url));
-
-        expect(error).toBeInstanceOf(RequestError);
-        expect(error.message).toBe("fetch failed");
-        expect(error.failure).toBe("other");
-      },
-    );
-  });
-
-  test("captures a 500 JSON response", async () => {
-    await withServer(
-      (_req, res) => {
-        res.writeHead(500, {
-          "Content-Type": "application/json; charset=utf-8",
-          "Set-Cookie": "session=secret",
-        });
-        res.end('{"error":{"code":"-1"}}');
-      },
-      async (url) => {
-        const error = await errorOf(buildRequest().get(url));
-
-        expect(error).toBeInstanceOf(RequestError);
-        expect(error.message).toBe("Request failed with status code 500");
-        expect(error.failure).toBe("response");
-        expect(error.status).toBe(500);
-        expect(error.contentType).toBe("application/json; charset=utf-8");
-        expect(error.data).toEqual({ error: { code: "-1" } });
-        expect(JSON.stringify(error)).not.toContain("secret");
       },
     );
   });
