@@ -1,4 +1,4 @@
-import { FileMaker } from "./filemaker";
+import { FileMaker } from "./filemaker/filemaker";
 import { type IRequest, Request, assertValidAgent } from "./request";
 import { DedupeRequest } from "./dedupe-request";
 import { RetryRequest, assertValidRetries } from "./retry-request";

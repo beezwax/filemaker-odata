@@ -18,10 +18,12 @@
   "scripts": {
     "build": "tsc && vite build",
     "test": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "colocate": "colocate"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
+    "@gosukiwi/colocate": "^0.0.2",
     "eslint": "^9.39.2",
     "p-limit": "^7.3.3",
     "prettier": "^3.8.0",

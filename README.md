@@ -397,7 +397,10 @@ const fm = new FileMaker({
 
     npm i
     npm test
+    npm run colocate
     npm run build
+
+`npm run colocate` runs [colocate](https://github.com/gosukiwi/colocate). It checks that each file sits next to the code that imports it, and that modules are imported through their entry file.
 
 ## Upgrading to 1.0.0
 
