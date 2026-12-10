@@ -81,7 +81,7 @@ const types = await client.getAuthTypes(); // For example ["basic", "Google"]
 When the FileMaker server and the web server are on different hosts, FileMaker
 does not allow the OAuth redirect to return to the web server.
 
-`oauth-handler` (TODO: Link to repo) solves this. It is a proxy that runs on
+`oauth-handler` solves this. It is a small proxy from Beezwax that runs on
 your FileMaker server and redirects back to any other host. Without it, the
 flow is web server, FileMaker, web server. With it, the flow is web server,
 FileMaker, `oauth-handler`, web server. `oauth-handler` also lets you sign in on
@@ -111,7 +111,7 @@ const { redirectUrl, requestId } = await client.getOAuthUrl({
 });
 ```
 
-For setup instructions, see the README of the `oauth-handler` repository.
+`oauth-handler` is not public yet. Contact Beezwax to get it and its setup instructions.
 
 ## Queries with user input
 
