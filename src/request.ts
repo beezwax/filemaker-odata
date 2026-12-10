@@ -186,12 +186,22 @@ const parseJson = (text: string): unknown => {
   }
 };
 
+// Just enough of Node's Buffer. The package has no Node types.
+interface NodeBuffer {
+  from(buffer: ArrayBufferLike, byteOffset: number, length: number): Uint8Array;
+}
+
+// Like axios: a Node Buffer in Node, an ArrayBuffer in browsers. `bytes` is
+// the exact size of the body (see `concat`), so neither copies it.
+const binary = (bytes: Uint8Array) => {
+  const { Buffer } = globalThis as { Buffer?: NodeBuffer };
+  return Buffer
+    ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : bytes.buffer;
+};
+
 const decode = (bytes: Uint8Array, responseType: ResponseType = "json") => {
-  if (responseType === "arraybuffer")
-    return bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    );
+  if (responseType === "arraybuffer") return binary(bytes);
   const text = decodeText(bytes);
   return responseType === "text" ? text : parseJson(text);
 };
@@ -246,7 +256,8 @@ const watchInactivity = (ms: number) => {
 
 type Watch = ReturnType<typeof watchInactivity>;
 
-// Reads the body chunk by chunk, so each chunk can restart the timer.
+// Reads the body chunk by chunk, so each chunk can restart the timer. The
+// result owns its whole ArrayBuffer.
 const readBody = async (response: Response, watch?: Watch) => {
   if (!response.body) return new Uint8Array();
   const reader = response.body.getReader();
@@ -297,6 +308,9 @@ const setHeaders = (
 const hasHeader = (headers: Record<string, string>, name: string) =>
   Object.keys(headers).some((key) => key.toLowerCase() === name);
 
+// The Accept header axios sent by default. fetch would send `*/*`.
+const DEFAULT_ACCEPT = "application/json, text/plain, */*";
+
 /**
  * An IRequest implementation using the global `fetch`
  */
@@ -327,6 +341,7 @@ export class Request implements IRequest {
       { ...options?.headers },
       this.credentials.authorizationHeaders,
     );
+    if (!hasHeader(headers, "accept")) headers.Accept = DEFAULT_ACCEPT;
     const init: RequestInit & { dispatcher?: unknown } = { method, headers };
     if (typeof params === "string") init.body = params;
     else if (params !== null) {

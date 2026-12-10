@@ -14,12 +14,14 @@ import {
   configOf,
   fetchFailure,
   jsonResponse,
+  NodeBuffer,
   pendingFetch,
   streamingResponse,
 } from "./mocks";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -444,7 +446,19 @@ describe("Request response", () => {
     },
   );
 
-  test("reads an arraybuffer body", async () => {
+  test("reads an arraybuffer body as a Buffer in Node", async () => {
+    stubFetch(new Response(new Uint8Array([1, 2, 255])));
+
+    const { data } = await buildRequest().get<Uint8Array>("http://x", {
+      responseType: "arraybuffer",
+    });
+
+    expect(NodeBuffer.isBuffer(data)).toBe(true);
+    expect([...data]).toEqual([1, 2, 255]);
+  });
+
+  test("reads an arraybuffer body as an ArrayBuffer without Buffer", async () => {
+    vi.stubGlobal("Buffer", undefined);
     stubFetch(new Response(new Uint8Array([1, 2, 255])));
 
     const { data } = await buildRequest().get<ArrayBuffer>("http://x", {
@@ -524,6 +538,26 @@ describe("Request config", () => {
     await buildRequest().post("http://x", null);
 
     expect(configOf(fetch).body).toBeUndefined();
+  });
+
+  test("sends the axios default Accept header", async () => {
+    const fetch = stubFetch();
+    await buildRequest().get("http://x");
+
+    expect(new Headers(configOf(fetch).headers).get("accept")).toBe(
+      "application/json, text/plain, */*",
+    );
+  });
+
+  test("keeps the caller's Accept header in any case", async () => {
+    const fetch = stubFetch();
+    await buildRequest().post("http://x", null, {
+      headers: { accept: "application/xml" },
+    });
+
+    expect(new Headers(configOf(fetch).headers).get("accept")).toBe(
+      "application/xml",
+    );
   });
 
   test("merges the caller's headers with the credentials', which win", async () => {

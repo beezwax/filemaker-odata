@@ -50,11 +50,11 @@ The `FileMakerClient` constructor accepts the following options:
 
 - `server` — The FileMaker server hostname
 - `database` — The FileMaker database name
-- `agent?: unknown` — Optional undici `Agent`, passed to `fetch` as the `dispatcher` (e.g., for self-signed certificates: `new Agent({ connect: { rejectUnauthorized: false } })` from `undici`). Node only; browsers ignore it. An `https.Agent` is silently ignored. `undici` is not a dependency of this package, so install it yourself, in the same major version that your Node.js bundles (`node -p process.versions.undici`). See the [Custom HTTPS agent](./README.md#custom-https-agent) section in the README.
+- `agent?: unknown` — Optional undici `Agent`, passed to `fetch` as the `dispatcher` (e.g., for self-signed certificates: `new Agent({ connect: { rejectUnauthorized: false } })` from `undici`). Node only; browsers ignore it. An `https.Agent` is silently ignored. `undici` is not a dependency of this package, so install it yourself, in the same major version that your Node.js bundles (`node -p process.versions.undici`). In Node, `fetch` fails a request after 5 minutes (300000 ms) without response headers, or 5 minutes between body chunks. An `Agent` has the same limits by default. To remove them, pass `new Agent({ headersTimeout: 0, bodyTimeout: 0 })`. See the [Custom HTTPS agent](./README.md#custom-https-agent) section in the README.
 - `logger?: ILogger` — Optional logger instance (defaults to standard logger)
 - `dedupe?: boolean` (default: `true`) — When enabled, identical concurrent read requests made through the same FileMaker instance are deduplicated, with all callers receiving their own copy of the result. Reads are deduplicated only when the URL, response type, and request headers all match. See the [Request Deduplication](./README.md#request-deduplication) section in the README for details.
 - `concurrency?: number` (default: no limit) — Maximum number of HTTP requests sent at the same time, shared by every FileMaker instance the client creates. Extra requests wait in a first-in, first-out queue. Leaving it out, or passing `undefined`, `0`, or `Infinity`, means no limit; other values must be a positive integer or the constructor throws a `RangeError`. See the [Request Concurrency Limit](./README.md#request-concurrency-limit) section in the README for details.
-- `timeout?: number` (default: no timeout) — Limit for each HTTP request, in milliseconds. A request fails when no response data is received for `timeout` ms. The timer starts when the request is sent and restarts on every chunk of response data received, so a response that keeps sending data is not cut off. This works the same in Node and browsers. It applies to every request the client makes, including each page that `getRecords` follows. Time spent waiting in the `concurrency` queue does not count. A script or batch that runs on the server longer than the timeout fails on the client, but FileMaker can still finish the work. A timed-out request rejects with `RequestTimeoutError` (detect it with `isRequestTimeoutError`). Leaving it out, or passing `undefined`, `0`, or `Infinity`, means no timeout; other values must be a positive number up to `2147483647` or the constructor throws a `RangeError`. See the [Request Timeout](./README.md#request-timeout) section in the README for details.
+- `timeout?: number` (default: no timeout) — Limit for each HTTP request, in milliseconds. A request fails when no response data is received for `timeout` ms. The timer starts when the request is sent and restarts on every chunk of response data received, so a response that keeps sending data is not cut off. This works the same in Node and browsers. It applies to every request the client makes, including each page that `getRecords` follows. Time spent waiting in the `concurrency` queue does not count. A script or batch that runs on the server longer than the timeout fails on the client, but FileMaker can still finish the work. A timed-out request rejects with `RequestTimeoutError` (detect it with `isRequestTimeoutError`). Leaving it out, or passing `undefined`, `0`, or `Infinity`, means no timeout; other values must be a positive number up to `2147483647` or the constructor throws a `RangeError`. In Node, `fetch` also has its own limits of 300000 ms (5 minutes) for the response headers and between body chunks. They apply even when `timeout` is not set, and a `timeout` above 300000 has no effect. When they fail a request, it rejects with a `RequestError` whose `failure` is `"interrupted"`. To remove these limits, pass an undici `Agent` as `agent` with `headersTimeout: 0, bodyTimeout: 0`. See the [Request Timeout](./README.md#request-timeout) section in the README for details.
 - `retries?: number` (default: `1`) — How many times a request that failed in a transient way is retried. Reads are retried on any transient failure, scripts and batches only when they most likely never reached FileMaker; pass `0` to turn retries off. See the [Request Retries](./README.md#request-retries) section in the README for details.
 
 ## Methods
@@ -342,7 +342,7 @@ async getValue(table: string, id: string, field: string): Promise<string>
 - `id` - The record ID
 - `field` - The field name to retrieve
 
-**Returns:** The raw field value (as ArrayBuffer)
+**Returns:** The raw field value. In Node it is a `Buffer` (an `Uint8Array`). In browsers it is an `ArrayBuffer`. The declared type is `Promise<string>`, but the value is binary.
 
 **Example:**
 
@@ -350,9 +350,9 @@ async getValue(table: string, id: string, field: string): Promise<string>
 // Get a container field (image, PDF, etc.)
 const imageData = await fm.getValue("Products", "PROD-001", "ProductImage");
 
-// In Node.js, you could write this to a file
+// In Node.js, the value is a Buffer, so you can write it to a file
 import fs from "fs";
-fs.writeFileSync("product.jpg", Buffer.from(imageData));
+fs.writeFileSync("product.jpg", imageData);
 ```
 
 ---

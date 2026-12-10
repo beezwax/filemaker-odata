@@ -342,6 +342,25 @@ try {
 A script or batch that runs on the server longer than the timeout fails on the client,
 but FileMaker can still finish the work. Pick a timeout longer than your slowest script.
 
+In Node, `fetch` has its own limits: it fails a request when the response headers take
+more than 5 minutes (300000 ms) to arrive, or when more than 5 minutes pass between
+chunks of the body. This happens even when `timeout` is not set. The request rejects
+with a `RequestError` whose `failure` is `"interrupted"` (cause
+`UND_ERR_HEADERS_TIMEOUT` or `UND_ERR_BODY_TIMEOUT`). A `timeout` above 300000 has no
+effect. To remove these limits, pass an undici `Agent` as `agent` (see
+[Custom HTTPS agent](#custom-https-agent)):
+
+```typescript
+import { Agent } from "undici";
+
+const client = new FileMakerClient({
+  server: "demo.server.beezwax.net",
+  database: "test",
+  agent: new Agent({ headersTimeout: 0, bodyTimeout: 0 }),
+  timeout: 10 * 60 * 1000, // 10 minutes
+});
+```
+
 ## Request retries
 
 A proxy in front of FileMaker Server, such as a gateway or a security proxy, sometimes
@@ -429,6 +448,11 @@ The client decides retries from these fields, so an `IRequest` of your own wrapp
 - `agent` is now an undici `dispatcher`. An `https.Agent` is silently ignored. See
   [Custom HTTPS agent](#custom-https-agent).
 - Response headers are a plain object with lowercase keys.
+- In Node, `fetch` fails a request after 5 minutes without response headers, or 5
+  minutes between body chunks, even with no `timeout`. A `timeout` above 300000 ms has
+  no effect. To remove these limits, pass
+  `agent: new Agent({ headersTimeout: 0, bodyTimeout: 0 })` from `undici`. See
+  [Request timeout](#request-timeout).
 - Network error messages now come from `fetch` (for example "fetch failed"). Do not
   match on message text. Use `RequestError.failure` instead.
 
