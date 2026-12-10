@@ -430,7 +430,7 @@ export class FileMaker {
 
   private parameterize<T>(options?: QueryOptions<T>) {
     // When no options given, return a default option for the JSON format
-    if (options === undefined) return "$format=application/json";
+    if (options === undefined) return "$format=application%2Fjson";
 
     const params: Record<string, string | number> = {};
 
@@ -464,14 +464,14 @@ export class FileMaker {
     params.$format = `${options.$format === "xml" ? "application/xml" : "application/json"}${includeMetadata ? "" : ";odata.metadata=none"}`;
 
     return Object.entries(params)
-      .map(([key, value]) => `${key}=${value}`)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
       .join("&");
   }
 
   private parameterizeCount<T>(options?: CountQueryOptions<T>) {
     if (options?.$filter === undefined) return "";
 
-    return `$filter=${options.$filter}`;
+    return `$filter=${encodeURIComponent(String(options.$filter))}`;
   }
 
   private log(value: unknown) {
