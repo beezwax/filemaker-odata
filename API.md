@@ -331,7 +331,7 @@ Retrieves the raw value of a specific field from a record. Useful for binary dat
 **Signature:**
 
 ```typescript
-async getValue(table: string, id: string, field: string): Promise<string>
+async getValue(table: string, id: string, field: string): Promise<Uint8Array | ArrayBuffer>
 ```
 
 **Parameters:**
@@ -340,7 +340,7 @@ async getValue(table: string, id: string, field: string): Promise<string>
 - `id`: The record ID
 - `field`: The field name to retrieve
 
-**Returns:** The raw field value. In Node it is a `Buffer` (an `Uint8Array`). In browsers it is an `ArrayBuffer`. The declared type is `Promise<string>`, but the value is binary.
+**Returns:** The raw field value. In Node it is a `Buffer`, which is a `Uint8Array`. In browsers it is an `ArrayBuffer`.
 
 **Example:**
 
@@ -350,7 +350,8 @@ const imageData = await fm.getValue("Products", "PROD-001", "ProductImage");
 
 // In Node.js, the value is a Buffer, so you can write it to a file
 import fs from "fs";
-fs.writeFileSync("product.jpg", imageData);
+// The value is a Buffer in Node, so it is a Uint8Array
+fs.writeFileSync("product.jpg", imageData as Uint8Array);
 ```
 
 ---

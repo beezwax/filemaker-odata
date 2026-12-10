@@ -1,4 +1,4 @@
-import { expect, test, describe } from "vitest";
+import { expect, expectTypeOf, test, describe } from "vitest";
 import { FileMaker, NullLogger, odata } from "../src/index";
 import { MockRequest } from "./mocks";
 
@@ -960,5 +960,13 @@ describe("odata helpers", () => {
         "Invalid OData identifier",
       );
     });
+  });
+});
+
+describe("getValue", () => {
+  test("is typed as binary data, not a string", () => {
+    expectTypeOf<ReturnType<FileMaker["getValue"]>>().toEqualTypeOf<
+      Promise<Uint8Array | ArrayBuffer>
+    >();
   });
 });
