@@ -1,4 +1,3 @@
-import axios, { CanceledError } from "axios";
 import { vi } from "vitest";
 import type {
   IRequest,
@@ -10,61 +9,82 @@ import type {
 // Lets queued work (p-limit starts it asynchronously) run before asserting.
 export const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-type Resolve = (response: unknown) => void;
+type Resolve = (response: Response) => void;
 type Reject = (error: unknown) => void;
 
-type AxiosConfig = { signal?: AbortSignal } & Record<string, unknown>;
-
-// The config object axios received on its first call; `index` is the
-// position of the config argument (1 for get, 2 for post).
-export const configOf = (
-  spy: { mock: { calls: unknown[][] } },
-  index: number,
+// A Response with a JSON body and a JSON content type.
+export const jsonResponse = (
+  data: unknown,
+  init: { status?: number; headers?: Record<string, string> } = {},
 ) =>
-  spy.mock.calls[0]![index] as AxiosConfig & {
-    onDownloadProgress?: (event: unknown) => void;
-  };
-
-// A promise that stays pending until the test settles it, and rejects with
-// axios's CanceledError when the request's signal aborts (as axios does).
-const pendingCall = (
-  config: AxiosConfig | undefined,
-  resolvers: Resolve[],
-  rejecters: Reject[],
-) =>
-  new Promise((resolve, reject) => {
-    resolvers.push(resolve);
-    rejecters.push(reject);
-    config?.signal?.addEventListener("abort", () =>
-      reject(new CanceledError()),
-    );
+  new Response(JSON.stringify(data), {
+    status: init.status,
+    headers: { "Content-Type": "application/json", ...init.headers },
   });
 
-// Replaces axios.get/post with calls that stay pending until the test
-// resolves (or rejects) them, recording the URL of each GET in order. A call
-// whose config carries a signal rejects with CanceledError when it aborts.
-export const pendingAxios = () => {
+// A Response whose body the test writes chunk by chunk, or fails.
+export const streamingResponse = (init?: ResponseInit) => {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start: (c) => {
+      controller = c;
+    },
+  });
+  return {
+    response: new Response(body, init),
+    push: (text: string) => controller.enqueue(new TextEncoder().encode(text)),
+    close: () => controller.close(),
+    error: (error: unknown) => controller.error(error),
+  };
+};
+
+// The fetch rejection for a network failure in Node: a TypeError whose cause
+// carries the error code.
+export const fetchFailure = (code: string, message = `connect ${code}`) =>
+  new TypeError("fetch failed", {
+    cause: Object.assign(new Error(message), { code }),
+  });
+
+type FetchSpy = { mock: { calls: unknown[][] } };
+
+// The RequestInit fetch received on its first call.
+export const configOf = (spy: FetchSpy) =>
+  (spy.mock.calls[0]![1] ?? {}) as RequestInit & { dispatcher?: unknown };
+
+// Replaces fetch with calls that stay pending until the test resolves (or
+// rejects) them. Calls are recorded by method, in order. A call whose init
+// carries a signal rejects with the signal's reason when it aborts, as real
+// fetch does.
+export const pendingFetch = () => {
+  const getCalls: [string, RequestInit][] = [];
   const getUrls: string[] = [];
+  const postCalls: [string, RequestInit][] = [];
   const getResolvers: Resolve[] = [];
   const getRejecters: Reject[] = [];
   const postResolvers: Resolve[] = [];
   const postRejecters: Reject[] = [];
 
-  const get = vi
-    .spyOn(axios, "get")
-    .mockImplementation((url: string, config?: unknown) => {
-      getUrls.push(url);
-      return pendingCall(config as AxiosConfig, getResolvers, getRejecters);
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation((input, init = {}) => {
+      const isPost = init.method === "POST";
+      const url = String(input);
+      (isPost ? postCalls : getCalls).push([url, init]);
+      if (!isPost) getUrls.push(url);
+      return new Promise<Response>((resolve, reject) => {
+        (isPost ? postResolvers : getResolvers).push(resolve);
+        (isPost ? postRejecters : getRejecters).push(reject);
+        const { signal } = init;
+        signal?.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      });
     });
-  const post = vi
-    .spyOn(axios, "post")
-    .mockImplementation((_url: string, _data?: unknown, config?: unknown) =>
-      pendingCall(config as AxiosConfig, postResolvers, postRejecters),
-    );
 
   return {
-    get,
-    post,
+    fetch,
+    getCalls,
+    postCalls,
     getUrls,
     getResolvers,
     getRejecters,
