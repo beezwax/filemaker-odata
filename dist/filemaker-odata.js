@@ -192,7 +192,238 @@ class z {
     );
   }
 }
-class _ {
+const _ = /* @__PURE__ */ new Set([500, 502, 503, 504]), B = /* @__PURE__ */ new Set([500, 503]), V = ({ status: r, contentType: t }) => r !== void 0 && B.has(r) && (!t || t.includes("text/html")), I = (r) => h(r) && !R(r) && (r.failure === "not-connected" || r.failure === "response" && V(r)), G = (r) => R(r) || I(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && _.has(r.status)), J = 250, X = 3e4;
+function N(r) {
+  if (typeof r != "number" || !Number.isInteger(r) || r < 0)
+    throw new RangeError("retries must be a non-negative integer");
+}
+const Y = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, W = (r) => new Promise((t) => setTimeout(t, r));
+class K {
+  inner;
+  retries;
+  baseDelay;
+  logger;
+  constructor(t, { retries: e, baseDelay: s = J, logger: i }) {
+    if (N(e), !Y(s))
+      throw new RangeError("baseDelay must be a non-negative number");
+    this.inner = t, this.retries = e, this.baseDelay = s, this.logger = i;
+  }
+  get(t, e) {
+    return this.attempt(
+      "GET",
+      t,
+      G,
+      () => this.inner.get(t, e)
+    );
+  }
+  post(t, e, s) {
+    return this.attempt(
+      "POST",
+      t,
+      I,
+      () => this.inner.post(t, e, s)
+    );
+  }
+  async attempt(t, e, s, i) {
+    for (let n = 0; ; n++)
+      try {
+        return await i();
+      } catch (o) {
+        if (n >= this.retries || !s(o)) throw o;
+        const a = this.delayFor(n);
+        this.logger?.log(
+          `[FileMaker] Retrying ${t} ${e} in ${a} ms (retry ${n + 1} of ${this.retries}): ${o instanceof Error ? o.message : String(o)}`
+        ), await W(a);
+      }
+  }
+  // The wait before the retry that follows `retried` earlier retries.
+  delayFor(t) {
+    const e = this.baseDelay * 2 ** t;
+    return Math.min(X, Math.round(e + Math.random() * e));
+  }
+}
+const Q = (r, t) => {
+  const e = Object.entries(t?.headers ?? {}).map(([s, i]) => [s.toLowerCase(), i]).sort(([s], [i]) => s < i ? -1 : s > i ? 1 : 0);
+  return JSON.stringify([r, t?.responseType ?? null, e]);
+}, Z = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
+  r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength)
+) : Uint8Array.prototype.slice.call(r) : structuredClone(r);
+class tt {
+  inner;
+  inFlight = /* @__PURE__ */ new Map();
+  constructor(t) {
+    this.inner = t;
+  }
+  get(t, e) {
+    const s = Q(t, e), i = this.inFlight.get(s);
+    if (i !== void 0)
+      return i.then((a) => ({
+        ...a,
+        headers: { ...a.headers },
+        data: Z(a.data)
+      }));
+    const n = this.inner.get(t, e);
+    this.inFlight.set(s, n);
+    const o = () => {
+      this.inFlight.get(s) === n && this.inFlight.delete(s);
+    };
+    return n.then(o, o), n;
+  }
+  post(t, e, s) {
+    return this.detachInFlightReads(), this.inner.post(t, e, s);
+  }
+  // Any POST (batch, script) may write, so later reads must not join reads that started before it.
+  detachInFlightReads() {
+    this.inFlight.clear();
+  }
+}
+class et {
+  value;
+  next;
+  constructor(t) {
+    this.value = t;
+  }
+}
+class rt {
+  #t;
+  #e;
+  #r;
+  constructor() {
+    this.clear();
+  }
+  enqueue(t) {
+    const e = new et(t);
+    this.#t ? (this.#e.next = e, this.#e = e) : (this.#t = e, this.#e = e), this.#r++;
+  }
+  dequeue() {
+    const t = this.#t;
+    if (t)
+      return this.#t = this.#t.next, this.#r--, this.#t || (this.#e = void 0), t.value;
+  }
+  peek() {
+    if (this.#t)
+      return this.#t.value;
+  }
+  clear() {
+    this.#t = void 0, this.#e = void 0, this.#r = 0;
+  }
+  get size() {
+    return this.#r;
+  }
+  *[Symbol.iterator]() {
+    let t = this.#t;
+    for (; t; )
+      yield t.value, t = t.next;
+  }
+  *drain() {
+    for (; this.#t; )
+      yield this.dequeue();
+  }
+}
+function st(r) {
+  let t = !1;
+  if (typeof r == "object" && ({ concurrency: r, rejectOnClear: t = !1 } = r), $(r), typeof t != "boolean")
+    throw new TypeError("Expected `rejectOnClear` to be a boolean");
+  const e = new rt();
+  let s = 0;
+  const i = () => {
+    s < r && e.size > 0 && (s++, e.dequeue().run());
+  }, n = () => {
+    s--, i();
+  }, o = async (u, d, f) => {
+    const l = (async () => u(...f))();
+    d(l);
+    try {
+      await l;
+    } catch {
+    }
+    n();
+  }, a = (u, d, f, l) => {
+    const g = { reject: f };
+    new Promise((y) => {
+      g.run = y, e.enqueue(g);
+    }).then(o.bind(void 0, u, d, l)), s < r && i();
+  }, c = (u, ...d) => new Promise((f, l) => {
+    a(u, f, l, d);
+  });
+  return Object.defineProperties(c, {
+    activeCount: {
+      get: () => s
+    },
+    pendingCount: {
+      get: () => e.size
+    },
+    clearQueue: {
+      value() {
+        if (!t) {
+          e.clear();
+          return;
+        }
+        const u = AbortSignal.abort().reason;
+        for (; e.size > 0; )
+          e.dequeue().reject(u);
+      }
+    },
+    concurrency: {
+      get: () => r,
+      set(u) {
+        $(u), r = u, queueMicrotask(() => {
+          for (; s < r && e.size > 0; )
+            i();
+        });
+      }
+    },
+    map: {
+      async value(u, d) {
+        const f = [];
+        try {
+          Array.from(u, (l, g) => {
+            const y = c(d, l, g);
+            return f.push(y), y;
+          });
+        } catch (l) {
+          for (const g of f)
+            g.catch(() => {
+            });
+          throw l;
+        }
+        return Promise.all(f);
+      }
+    }
+  }), c;
+}
+function $(r) {
+  if (!((Number.isInteger(r) || r === Number.POSITIVE_INFINITY) && r > 0))
+    throw new TypeError("Expected `concurrency` to be a number from 1 and up");
+}
+const it = (r) => r === 1 / 0 || typeof r == "number" && Number.isInteger(r) && r > 0;
+class nt {
+  limit;
+  constructor(t) {
+    if (!it(t))
+      throw new RangeError(
+        "concurrency must be a positive integer or Infinity"
+      );
+    this.limit = st(t);
+  }
+  run(t) {
+    return this.limit(t);
+  }
+}
+class ot {
+  inner;
+  limit;
+  constructor(t, e) {
+    this.inner = t, this.limit = e;
+  }
+  get(t, e) {
+    return this.limit.run(() => this.inner.get(t, e));
+  }
+  post(t, e, s) {
+    return this.limit.run(() => this.inner.post(t, e, s));
+  }
+}
+class at {
   config;
   table;
   record;
@@ -239,7 +470,7 @@ Content-Length: ${this.byteLength(n)}\r
     return new TextEncoder().encode(t).byteLength;
   }
 }
-class B {
+class ct {
   config;
   table;
   record;
@@ -285,7 +516,7 @@ Content-Length: ${this.byteLength(s)}\r
     return new TextEncoder().encode(t).byteLength;
   }
 }
-class V {
+class ut {
   config;
   table;
   id;
@@ -325,7 +556,7 @@ DELETE ${this.url(this.table)}('${this.id}') HTTP/1.1\r
     return `https://${this.config.server}/fmi/odata/v4/${this.config.database}/${t}`;
   }
 }
-class G {
+class ht {
   operations;
   callback;
   config;
@@ -337,7 +568,7 @@ class G {
     record: e
   }) {
     return this.operations.push(
-      new _({
+      new at({
         config: this.config,
         table: t,
         record: e
@@ -346,7 +577,7 @@ class G {
   }
   create({ table: t, record: e }) {
     return this.operations.push(
-      new B({
+      new ct({
         config: this.config,
         table: t,
         record: e
@@ -355,7 +586,7 @@ class G {
   }
   delete({ table: t, id: e }) {
     return this.operations.push(
-      new V({
+      new ut({
         config: this.config,
         table: t,
         id: e
@@ -366,11 +597,11 @@ class G {
     return this.callback(this.operations);
   }
 }
-const $ = () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (r) => {
+const b = () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (r) => {
   const t = Math.random() * 16 | 0;
   return (r == "x" ? t : t & 3 | 8).toString(16);
 });
-class J {
+class lt {
   config;
   logger;
   request;
@@ -512,8 +743,8 @@ class J {
   //     ];
   //
   batch() {
-    return new G(this.config, async (t) => {
-      const e = `batch_${$()}`, s = `changeset_${$()}`, i = `--${e}\r
+    return new ht(this.config, async (t) => {
+      const e = `batch_${b()}`, s = `changeset_${b()}`, i = `--${e}\r
 Content-Type: multipart/mixed; boundary=${s}\r
 \r
 ` + t.map(
@@ -608,237 +839,6 @@ Content-Type: multipart/mixed; boundary=${s}\r
     return this.logger.log(t);
   }
 }
-const X = (r, t) => {
-  const e = Object.entries(t?.headers ?? {}).map(([s, i]) => [s.toLowerCase(), i]).sort(([s], [i]) => s < i ? -1 : s > i ? 1 : 0);
-  return JSON.stringify([r, t?.responseType ?? null, e]);
-}, Y = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
-  r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength)
-) : Uint8Array.prototype.slice.call(r) : structuredClone(r);
-class W {
-  inner;
-  inFlight = /* @__PURE__ */ new Map();
-  constructor(t) {
-    this.inner = t;
-  }
-  get(t, e) {
-    const s = X(t, e), i = this.inFlight.get(s);
-    if (i !== void 0)
-      return i.then((a) => ({
-        ...a,
-        headers: { ...a.headers },
-        data: Y(a.data)
-      }));
-    const n = this.inner.get(t, e);
-    this.inFlight.set(s, n);
-    const o = () => {
-      this.inFlight.get(s) === n && this.inFlight.delete(s);
-    };
-    return n.then(o, o), n;
-  }
-  post(t, e, s) {
-    return this.detachInFlightReads(), this.inner.post(t, e, s);
-  }
-  // Any POST (batch, script) may write, so later reads must not join reads that started before it.
-  detachInFlightReads() {
-    this.inFlight.clear();
-  }
-}
-const K = /* @__PURE__ */ new Set([500, 502, 503, 504]), Q = /* @__PURE__ */ new Set([500, 503]), Z = ({ status: r, contentType: t }) => r !== void 0 && Q.has(r) && (!t || t.includes("text/html")), I = (r) => h(r) && !R(r) && (r.failure === "not-connected" || r.failure === "response" && Z(r)), tt = (r) => R(r) || I(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && K.has(r.status)), et = 250, rt = 3e4;
-function N(r) {
-  if (typeof r != "number" || !Number.isInteger(r) || r < 0)
-    throw new RangeError("retries must be a non-negative integer");
-}
-const st = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, it = (r) => new Promise((t) => setTimeout(t, r));
-class nt {
-  inner;
-  retries;
-  baseDelay;
-  logger;
-  constructor(t, { retries: e, baseDelay: s = et, logger: i }) {
-    if (N(e), !st(s))
-      throw new RangeError("baseDelay must be a non-negative number");
-    this.inner = t, this.retries = e, this.baseDelay = s, this.logger = i;
-  }
-  get(t, e) {
-    return this.attempt(
-      "GET",
-      t,
-      tt,
-      () => this.inner.get(t, e)
-    );
-  }
-  post(t, e, s) {
-    return this.attempt(
-      "POST",
-      t,
-      I,
-      () => this.inner.post(t, e, s)
-    );
-  }
-  async attempt(t, e, s, i) {
-    for (let n = 0; ; n++)
-      try {
-        return await i();
-      } catch (o) {
-        if (n >= this.retries || !s(o)) throw o;
-        const a = this.delayFor(n);
-        this.logger?.log(
-          `[FileMaker] Retrying ${t} ${e} in ${a} ms (retry ${n + 1} of ${this.retries}): ${o instanceof Error ? o.message : String(o)}`
-        ), await it(a);
-      }
-  }
-  // The wait before the retry that follows `retried` earlier retries.
-  delayFor(t) {
-    const e = this.baseDelay * 2 ** t;
-    return Math.min(rt, Math.round(e + Math.random() * e));
-  }
-}
-class ot {
-  value;
-  next;
-  constructor(t) {
-    this.value = t;
-  }
-}
-class at {
-  #t;
-  #e;
-  #r;
-  constructor() {
-    this.clear();
-  }
-  enqueue(t) {
-    const e = new ot(t);
-    this.#t ? (this.#e.next = e, this.#e = e) : (this.#t = e, this.#e = e), this.#r++;
-  }
-  dequeue() {
-    const t = this.#t;
-    if (t)
-      return this.#t = this.#t.next, this.#r--, this.#t || (this.#e = void 0), t.value;
-  }
-  peek() {
-    if (this.#t)
-      return this.#t.value;
-  }
-  clear() {
-    this.#t = void 0, this.#e = void 0, this.#r = 0;
-  }
-  get size() {
-    return this.#r;
-  }
-  *[Symbol.iterator]() {
-    let t = this.#t;
-    for (; t; )
-      yield t.value, t = t.next;
-  }
-  *drain() {
-    for (; this.#t; )
-      yield this.dequeue();
-  }
-}
-function ct(r) {
-  let t = !1;
-  if (typeof r == "object" && ({ concurrency: r, rejectOnClear: t = !1 } = r), b(r), typeof t != "boolean")
-    throw new TypeError("Expected `rejectOnClear` to be a boolean");
-  const e = new at();
-  let s = 0;
-  const i = () => {
-    s < r && e.size > 0 && (s++, e.dequeue().run());
-  }, n = () => {
-    s--, i();
-  }, o = async (u, d, f) => {
-    const l = (async () => u(...f))();
-    d(l);
-    try {
-      await l;
-    } catch {
-    }
-    n();
-  }, a = (u, d, f, l) => {
-    const g = { reject: f };
-    new Promise((y) => {
-      g.run = y, e.enqueue(g);
-    }).then(o.bind(void 0, u, d, l)), s < r && i();
-  }, c = (u, ...d) => new Promise((f, l) => {
-    a(u, f, l, d);
-  });
-  return Object.defineProperties(c, {
-    activeCount: {
-      get: () => s
-    },
-    pendingCount: {
-      get: () => e.size
-    },
-    clearQueue: {
-      value() {
-        if (!t) {
-          e.clear();
-          return;
-        }
-        const u = AbortSignal.abort().reason;
-        for (; e.size > 0; )
-          e.dequeue().reject(u);
-      }
-    },
-    concurrency: {
-      get: () => r,
-      set(u) {
-        b(u), r = u, queueMicrotask(() => {
-          for (; s < r && e.size > 0; )
-            i();
-        });
-      }
-    },
-    map: {
-      async value(u, d) {
-        const f = [];
-        try {
-          Array.from(u, (l, g) => {
-            const y = c(d, l, g);
-            return f.push(y), y;
-          });
-        } catch (l) {
-          for (const g of f)
-            g.catch(() => {
-            });
-          throw l;
-        }
-        return Promise.all(f);
-      }
-    }
-  }), c;
-}
-function b(r) {
-  if (!((Number.isInteger(r) || r === Number.POSITIVE_INFINITY) && r > 0))
-    throw new TypeError("Expected `concurrency` to be a number from 1 and up");
-}
-const ut = (r) => r === 1 / 0 || typeof r == "number" && Number.isInteger(r) && r > 0;
-class ht {
-  limit;
-  constructor(t) {
-    if (!ut(t))
-      throw new RangeError(
-        "concurrency must be a positive integer or Infinity"
-      );
-    this.limit = ct(t);
-  }
-  run(t) {
-    return this.limit(t);
-  }
-}
-class lt {
-  inner;
-  limit;
-  constructor(t, e) {
-    this.inner = t, this.limit = e;
-  }
-  get(t, e) {
-    return this.limit.run(() => this.inner.get(t, e));
-  }
-  post(t, e, s) {
-    return this.limit.run(() => this.inner.post(t, e, s));
-  }
-}
 class dt {
   log(t) {
     console.dir(t, { depth: null });
@@ -922,7 +922,7 @@ class It {
     timeout: a,
     retries: c = 1
   }) {
-    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new dt(), this.dedupe = n, this.concurrencyLimit = pt(o) ? new ht(o) : void 0, this.timeout = yt(a), N(c), A(s), this.retries = c;
+    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new dt(), this.dedupe = n, this.concurrencyLimit = pt(o) ? new nt(o) : void 0, this.timeout = yt(a), N(c), A(s), this.retries = c;
   }
   /**
    * Creates a FileMaker instance configured with basic authentication.
@@ -961,13 +961,13 @@ class It {
   // while it waits to retry and callers sharing a deduplicated read share its
   // retries.
   transport(t) {
-    return new nt(
+    return new K(
       new z(t, this.agent, this.timeout),
       { retries: this.retries, logger: this.logger }
     );
   }
   buildFileMaker(t) {
-    return new J({
+    return new lt({
       server: this.server,
       database: this.database,
       logger: this.logger,
@@ -978,7 +978,7 @@ class It {
   // dedupe, so callers sharing a deduplicated read do not take a slot.
   decorate(t) {
     let e = t;
-    return this.concurrencyLimit !== void 0 && (e = new lt(e, this.concurrencyLimit)), this.dedupe && (e = new W(e)), e;
+    return this.concurrencyLimit !== void 0 && (e = new ot(e, this.concurrencyLimit)), this.dedupe && (e = new tt(e)), e;
   }
   /**
    * Initiates the OAuth authentication flow by generating the OAuth URL.
@@ -1079,10 +1079,10 @@ const D = (r) => {
   identifier: vt
 };
 export {
-  ht as ConcurrencyLimit,
-  lt as ConcurrencyLimitRequest,
-  W as DedupeRequest,
-  J as FileMaker,
+  nt as ConcurrencyLimit,
+  ot as ConcurrencyLimitRequest,
+  tt as DedupeRequest,
+  lt as FileMaker,
   gt as FileMakerBasicCredentials,
   It as FileMakerClient,
   ft as FileMakerOAuthCredentials,
@@ -1092,7 +1092,7 @@ export {
   xt as NullLogger,
   p as RequestError,
   O as RequestTimeoutError,
-  nt as RetryRequest,
+  K as RetryRequest,
   h as isRequestError,
   R as isRequestTimeoutError,
   Nt as odata

@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   FileMakerBasicCredentials,
   NullFileMakerCredentials,
-} from "../src/credentials";
+} from "../../src/credentials";
 import {
   isRequestError,
   isRequestTimeoutError,
   RequestError,
   RequestTimeoutError,
-} from "../src/index";
-import { Request, type RequestFailure } from "../src/request";
+} from "../../src/index";
+import { Request, type RequestFailure } from "../../src/request";
 import {
   configOf,
   fetchFailure,
@@ -17,7 +17,7 @@ import {
   NodeBuffer,
   pendingFetch,
   streamingResponse,
-} from "./mocks";
+} from "../mocks";
 
 afterEach(() => {
   vi.restoreAllMocks();

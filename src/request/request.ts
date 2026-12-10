@@ -1,4 +1,4 @@
-import type { FileMakerCredentials } from "./credentials";
+import type { FileMakerCredentials } from "../credentials";
 
 export type ResponseType = "json" | "text" | "arraybuffer";
 

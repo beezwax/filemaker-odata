@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DedupeRequest } from "../src/dedupe-request";
-import type { IRequest, IResponse, RequestOptions } from "../src/request";
-import { NodeBuffer } from "./mocks";
+import { DedupeRequest } from "../../src/request";
+import type { IRequest, IResponse, RequestOptions } from "../../src/request";
+import { NodeBuffer } from "../mocks";
 
 interface RecordedCall {
   type: "GET" | "POST";

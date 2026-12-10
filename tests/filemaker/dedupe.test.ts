@@ -4,8 +4,8 @@ import {
   FileMaker,
   FileMakerClient,
   NullLogger,
-} from "../src/index";
-import { jsonResponse, MockRequest, NodeBuffer } from "./mocks";
+} from "../../src/index";
+import { jsonResponse, MockRequest, NodeBuffer } from "../mocks";
 
 interface MockPersonRecord {
   ID: string;

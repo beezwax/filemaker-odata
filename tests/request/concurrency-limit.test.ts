@@ -1,10 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import {
-  ConcurrencyLimit,
-  ConcurrencyLimitRequest,
-} from "../src/concurrency-limit-request";
-import type { IRequest, IResponse, RequestOptions } from "../src/request";
-import { flush } from "./mocks";
+import { ConcurrencyLimit, ConcurrencyLimitRequest } from "../../src/request";
+import type { IRequest, IResponse, RequestOptions } from "../../src/request";
+import { flush } from "../mocks";
 
 interface RecordedCall {
   type: "GET" | "POST";
