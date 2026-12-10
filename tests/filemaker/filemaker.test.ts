@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test, describe } from "vitest";
-import { FileMaker, NullLogger, odata } from "../src/index";
-import { MockRequest } from "./mocks";
+import { FileMaker, NullLogger, odata } from "../../src/index";
+import { MockRequest } from "../mocks";
 
 interface MockPersonRecord {
   ID: string;

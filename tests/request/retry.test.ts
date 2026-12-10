@@ -4,12 +4,12 @@ import {
   RequestTimeoutError,
   type IRequest,
   type RequestFailure,
-} from "../src/request";
+} from "../../src/request";
 import {
   isRetryableGetError,
   isRetryablePostError,
   RetryRequest,
-} from "../src/request";
+} from "../../src/request";
 
 afterEach(() => {
   vi.restoreAllMocks();
