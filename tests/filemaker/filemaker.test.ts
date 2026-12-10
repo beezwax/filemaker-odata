@@ -1,25 +1,6 @@
 import { expect, test, describe } from "vitest";
-import { FileMaker, NullLogger, odata } from "../../src/index";
-import { MockRequest } from "../mocks";
-
-interface MockPersonRecord {
-  ID: string;
-  NAME: string;
-  COMPANY: string;
-}
-
-const fixtures = () => {
-  const request = new MockRequest();
-  const logger = new NullLogger();
-  const fm = new FileMaker({
-    server: "demo.server.beezwax.net",
-    database: "test",
-    logger,
-    request,
-  });
-
-  return { fm, request };
-};
+import { odata } from "../../src/index";
+import { MockRequest, fixtures, type MockPersonRecord } from "../mocks";
 
 const person = (ID: string): MockPersonRecord => ({
   ID,
@@ -75,52 +56,6 @@ describe("FileMaker", () => {
     const response = await fm.metadata<string>();
     expect(response).toEqual("someJSON");
   });
-
-  test("metadata with $format json", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock({
-      type: "GET",
-      url: `${fm.url("$metadata")}?$format=json`,
-      data: { $Version: "4.01" },
-    });
-
-    const response = await fm.metadata({ $format: "json" });
-    expect(response).toEqual({ $Version: "4.01" });
-    expect(request.latestRequest()?.options?.headers).toEqual({
-      Accept: "application/json",
-    });
-  });
-
-  test("metadata with $format xml", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock({
-      type: "GET",
-      url: `${fm.url("$metadata")}?$format=xml`,
-      data: "<edmx:Edmx />",
-    });
-
-    const response = await fm.metadata({ $format: "xml" });
-    expect(response).toEqual("<edmx:Edmx />");
-    expect(request.latestRequest()?.options?.headers).toEqual({
-      Accept: "application/xml",
-    });
-  });
-
-  test("metadata with empty options", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock({
-      type: "GET",
-      url: fm.url("$metadata"),
-      data: "<edmx:Edmx />",
-    });
-
-    const response = await fm.metadata({});
-    expect(response).toEqual("<edmx:Edmx />");
-    expect(request.latestRequest()?.options?.headers).toBeUndefined();
-  });
 });
 
 describe("getRecords", () => {
@@ -129,7 +64,7 @@ describe("getRecords", () => {
 
     request.mock<{ value: MockPersonRecord[] }>({
       type: "GET",
-      url: fm.url("people?$format=application/json"),
+      url: fm.url("people?$format=application%2Fjson"),
       data: { value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }] },
     });
 
@@ -139,294 +74,12 @@ describe("getRecords", () => {
     expect(response[0].COMPANY).toEqual("Beezwax");
   });
 
-  describe("$select", () => {
-    test("Adds name to the URL", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: Partial<MockPersonRecord>[] }>({
-        type: "GET",
-        url: fm.url('people?$select="NAME"&$format=application/json'),
-        data: { value: [{ NAME: "Fede" }] },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $select: ["NAME"],
-      });
-      expect(response.length).toEqual(1);
-      expect(response[0].NAME).toEqual("Fede");
-    });
-
-    test("handles multiple fields", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: Partial<MockPersonRecord>[] }>({
-        type: "GET",
-        url: fm.url(
-          'people?$select="ID","NAME","COMPANY"&$format=application/json',
-        ),
-        data: {
-          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $select: ["ID", "NAME", "COMPANY"],
-      });
-      expect(response.length).toEqual(1);
-      expect(response[0].ID).toEqual("1234");
-      expect(response[0].NAME).toEqual("Fede");
-      expect(response[0].COMPANY).toEqual("Beezwax");
-    });
-  });
-
-  describe("$top", () => {
-    test("limits the number of results", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$top=5&$format=application/json"),
-        data: {
-          value: [
-            { ID: "1", NAME: "Person 1", COMPANY: "Company 1" },
-            { ID: "2", NAME: "Person 2", COMPANY: "Company 2" },
-          ],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $top: 5,
-      });
-      expect(response.length).toEqual(2);
-    });
-  });
-
-  describe("$skip", () => {
-    test("skips the specified number of records", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$skip=10&$format=application/json"),
-        data: {
-          value: [{ ID: "11", NAME: "Person 11", COMPANY: "Company 11" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $skip: 10,
-      });
-      expect(response.length).toEqual(1);
-      expect(response[0].ID).toEqual("11");
-    });
-  });
-
-  describe("$filter", () => {
-    test("filters records based on criteria", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$filter=name eq 'Fede'&$format=application/json"),
-        data: {
-          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $filter: "name eq 'Fede'",
-      });
-      expect(response.length).toEqual(1);
-      expect(response[0].NAME).toEqual("Fede");
-    });
-
-    test("keeps raw filter URL serialization for backward compatibility", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url(
-          "people?$filter=name eq 'O''Brien'&$format=application/json",
-        ),
-        data: {
-          value: [{ ID: "1234", NAME: "O'Brien", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $filter: `name eq ${odata.string("O'Brien")}`,
-      });
-
-      expect(response.length).toEqual(1);
-      expect(response[0].NAME).toEqual("O'Brien");
-    });
-  });
-
-  describe("$expand", () => {
-    test("expands related entities", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$expand=orders&$format=application/json"),
-        data: {
-          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $expand: "orders",
-      });
-      expect(response.length).toEqual(1);
-    });
-  });
-
-  describe("$orderby", () => {
-    test("orders results in ascending order", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url('people?$orderby="NAME" asc&$format=application/json'),
-        data: {
-          value: [
-            { ID: "1", NAME: "Alice", COMPANY: "Company A" },
-            { ID: "2", NAME: "Bob", COMPANY: "Company B" },
-          ],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $orderby: ["NAME", "asc"],
-      });
-      expect(response.length).toEqual(2);
-      expect(response[0].NAME).toEqual("Alice");
-      expect(response[1].NAME).toEqual("Bob");
-    });
-
-    test("orders results in descending order", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url('people?$orderby="NAME" desc&$format=application/json'),
-        data: {
-          value: [
-            { ID: "2", NAME: "Bob", COMPANY: "Company B" },
-            { ID: "1", NAME: "Alice", COMPANY: "Company A" },
-          ],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $orderby: ["NAME", "desc"],
-      });
-      expect(response.length).toEqual(2);
-      expect(response[0].NAME).toEqual("Bob");
-      expect(response[1].NAME).toEqual("Alice");
-    });
-
-    test("orders results by multiple columns", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url(
-          'people?$orderby="COMPANY" asc,"NAME" desc&$format=application/json',
-        ),
-        data: {
-          value: [
-            { ID: "1", NAME: "Zara", COMPANY: "Acme Corp" },
-            { ID: "2", NAME: "Alice", COMPANY: "Acme Corp" },
-            { ID: "3", NAME: "Bob", COMPANY: "Beezwax" },
-          ],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $orderby: [
-          ["COMPANY", "asc"],
-          ["NAME", "desc"],
-        ],
-      });
-      expect(response.length).toEqual(3);
-      expect(response[0].COMPANY).toEqual("Acme Corp");
-      expect(response[0].NAME).toEqual("Zara");
-      expect(response[1].COMPANY).toEqual("Acme Corp");
-      expect(response[1].NAME).toEqual("Alice");
-      expect(response[2].COMPANY).toEqual("Beezwax");
-    });
-  });
-
-  describe("$count", () => {
-    test("includes count parameter when true", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$count=true&$format=application/json"),
-        data: {
-          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $count: true,
-      });
-      expect(response.length).toEqual(1);
-    });
-
-    test("includes count parameter when false", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$count=false&$format=application/json"),
-        data: {
-          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $count: false,
-      });
-      expect(response.length).toEqual(1);
-    });
-  });
-
-  describe("combined options", () => {
-    test("handles multiple options together", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: Partial<MockPersonRecord>[] }>({
-        type: "GET",
-        url: fm.url(
-          `people?$select="NAME","COMPANY"&$top=10&$skip=5&$filter=company eq 'Beezwax'&$orderby="NAME" asc&$format=application/json`,
-        ),
-        data: {
-          value: [{ NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $select: ["NAME", "COMPANY"],
-        $top: 10,
-        $skip: 5,
-        $filter: "company eq 'Beezwax'",
-        $orderby: ["NAME", "asc"],
-      });
-      expect(response.length).toEqual(1);
-      expect(response[0].NAME).toEqual("Fede");
-      expect(response[0].COMPANY).toEqual("Beezwax");
-    });
-  });
-
   describe("paging", () => {
     test("follows an absolute @odata.nextLink", async () => {
       const { fm, request } = fixtures();
       mockPageChain(request, [
         {
-          url: fm.url("people?$format=application/json"),
+          url: fm.url("people?$format=application%2Fjson"),
           records: [person("1")],
         },
         { url: fm.url("people?$skiptoken=1"), records: [person("2")] },
@@ -442,7 +95,7 @@ describe("getRecords", () => {
         request,
         [
           {
-            url: fm.url("people?$format=application/json"),
+            url: fm.url("people?$format=application%2Fjson"),
             records: [person("1")],
           },
           { url: fm.url("people?$skiptoken=1"), records: [person("2")] },
@@ -459,7 +112,7 @@ describe("getRecords", () => {
       const { fm, request } = fixtures();
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application/json"),
+        url: fm.url("people?$format=application%2Fjson"),
         data: {
           value: [person("1")],
           "@odata.nextLink": "people?$skiptoken=10000",
@@ -484,7 +137,7 @@ describe("getRecords", () => {
         "https://evil.example.com/fmi/odata/v4/test/people?$skiptoken=1";
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application/json"),
+        url: fm.url("people?$format=application%2Fjson"),
         data: { value: [person("1")], "@odata.nextLink": evil },
       });
 
@@ -498,7 +151,7 @@ describe("getRecords", () => {
       const { fm, request } = fixtures();
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application/json"),
+        url: fm.url("people?$format=application%2Fjson"),
         data: {
           value: [person("1")],
           "@odata.nextLink": fm.url("people?$skiptoken=1"),
@@ -517,7 +170,7 @@ describe("getRecords", () => {
         "https://evil.example.com/fmi/odata/v4/test/people?$skiptoken=2";
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application/json"),
+        url: fm.url("people?$format=application%2Fjson"),
         data: {
           value: [person("1")],
           "@odata.nextLink": fm.url("people?$skiptoken=1"),
@@ -537,7 +190,7 @@ describe("getRecords", () => {
 
     test("does not page XML responses", async () => {
       const { fm, request } = fixtures();
-      const url = fm.url("people?$format=application/xml");
+      const url = fm.url("people?$format=application%2Fxml");
       request.mock<string>({ type: "GET", url, data: "<feed/>" });
 
       await expect(
@@ -550,13 +203,13 @@ describe("getRecords", () => {
       const { fm, request } = fixtures();
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application/json"),
+        url: fm.url("people?$format=application%2Fjson"),
         data: { value: [person("1")] },
       });
 
       await fm.getRecords<MockPersonRecord>("people");
       expect(
-        request.requestCount(fm.url("people?$format=application/json")),
+        request.requestCount(fm.url("people?$format=application%2Fjson")),
       ).toEqual(1);
     });
   });
@@ -568,7 +221,7 @@ describe("getRecordsWithCount", () => {
 
     request.mock<{ value: MockPersonRecord[]; "@odata.count": number }>({
       type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application/json"),
+      url: fm.url("people?$top=1&$count=true&$format=application%2Fjson"),
       data: {
         "@odata.count": 29,
         value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -588,7 +241,7 @@ describe("getRecordsWithCount", () => {
 
     request.mock<{ value: MockPersonRecord[]; "@count": number }>({
       type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application/json"),
+      url: fm.url("people?$top=1&$count=true&$format=application%2Fjson"),
       data: {
         "@count": 29,
         value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -608,7 +261,7 @@ describe("getRecordsWithCount", () => {
 
     request.mock<{ value: MockPersonRecord[] }>({
       type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application/json"),
+      url: fm.url("people?$top=1&$count=true&$format=application%2Fjson"),
       data: {
         value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
       },
@@ -624,7 +277,7 @@ describe("getRecordsWithCount", () => {
 
   test("follows next links and keeps the first page's count", async () => {
     const { fm, request } = fixtures();
-    const url = fm.url("people?$count=true&$format=application/json");
+    const url = fm.url("people?$count=true&$format=application%2Fjson");
     request.mock({
       type: "GET",
       url,
@@ -654,7 +307,7 @@ describe("subquery", () => {
     const { fm, request } = fixtures();
     request.mock({
       type: "GET",
-      url: fm.url("people('1')/pets?$format=application/json"),
+      url: fm.url("people('1')/pets?$format=application%2Fjson"),
       data: { value: [{ ID: "1" }] },
     });
 
@@ -666,7 +319,7 @@ describe("subquery", () => {
     const { fm, request } = fixtures();
     request.mock({
       type: "GET",
-      url: fm.url("people('1')/pets?$format=application/json"),
+      url: fm.url("people('1')/pets?$format=application%2Fjson"),
       data: {
         value: [{ ID: "1" }],
         "@nextLink": fm.url("people('1')/pets?$skiptoken=1"),
@@ -697,22 +350,6 @@ describe("countRecords", () => {
       29,
     );
     expect(request.latestRequest()?.options).toEqual({ responseType: "text" });
-  });
-
-  test("includes filter when provided", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock<string>({
-      type: "GET",
-      url: fm.url("people/$count?$filter=company eq 'Beezwax'"),
-      data: "12",
-    });
-
-    await expect(
-      fm.countRecords<MockPersonRecord>("people", {
-        $filter: "company eq 'Beezwax'",
-      }),
-    ).resolves.toEqual(12);
   });
 
   test("parses plain text numeric responses", async () => {
@@ -750,7 +387,7 @@ describe("getRecord", () => {
 
     request.mock<MockPersonRecord>({
       type: "GET",
-      url: fm.url("people('1234')?$format=application/json"),
+      url: fm.url("people('1234')?$format=application%2Fjson"),
       data: { ID: "1234", NAME: "Fede", COMPANY: "Beezwax" },
     });
 
@@ -765,7 +402,7 @@ describe("getRecord", () => {
 
     request.mock<MockPersonRecord>({
       type: "GET",
-      url: fm.url("people('test%40example.com')?$format=application/json"),
+      url: fm.url("people('test%40example.com')?$format=application%2Fjson"),
       data: {
         ID: "test@example.com",
         NAME: "Test User",

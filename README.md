@@ -402,20 +402,6 @@ const fm = new FileMaker({
 
 `npm run colocate` runs [colocate](https://github.com/gosukiwi/colocate). It checks that each file sits next to the code that imports it, and that modules are imported through their entry file.
 
-## Upgrading to 1.0.0
+## Upgrading
 
-- The package no longer uses `axios`. It has no runtime dependencies.
-- Node 24 or later is required.
-- `agent` is now an undici `Agent`. The client constructor throws a
-  `TypeError` for an `https.Agent`. See
-  [Custom undici agent](#custom-undici-agent).
-- In Node, `fetch` fails a request after 5 minutes without response headers or
-  5 minutes between body chunks, even when you set no `timeout`. See
-  [Limits of `fetch` in Node](#limits-of-fetch-in-node).
-- Response headers are a plain object with lowercase keys.
-- `getValue` is now typed `Uint8Array | ArrayBuffer`, not `string`. The value
-  itself is unchanged.
-- `FileMakerAuthenticator` is removed. It used the FileMaker Data API, which
-  this library does not use. Use `FileMakerClient` for authentication.
-- Error messages now come from `fetch`, for example `fetch failed`. Do not match
-  on the message. Use `RequestError.failure`.
+See [UPGRADING.md](./UPGRADING.md) for the breaking changes of each release.

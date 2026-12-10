@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { FileMaker, NullLogger } from "../src/index";
 import type {
   IRequest,
   IResponse,
@@ -247,3 +248,23 @@ export class MockRequest implements IRequest {
     return response as T;
   }
 }
+
+export interface MockPersonRecord {
+  ID: string;
+  NAME: string;
+  COMPANY: string;
+}
+
+// A FileMaker client wired to a MockRequest, for asserting on request URLs.
+export const fixtures = () => {
+  const request = new MockRequest();
+  const logger = new NullLogger();
+  const fm = new FileMaker({
+    server: "demo.server.beezwax.net",
+    database: "test",
+    logger,
+    request,
+  });
+
+  return { fm, request };
+};

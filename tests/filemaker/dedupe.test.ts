@@ -24,7 +24,7 @@ const fixtures = ({ dedupe = true }: { dedupe?: boolean } = {}) => {
   return { fm, request };
 };
 
-const peopleUrl = "people?$format=application/json";
+const peopleUrl = "people?$format=application%2Fjson";
 
 const mockPeople = (request: MockRequest, fm: FileMaker) =>
   request.mock({
@@ -52,14 +52,14 @@ describe("dedupe", () => {
       },
       {
         name: "getRecord",
-        path: "people('1')?$format=application/json",
+        path: "people('1')?$format=application%2Fjson",
         data: { ID: "1", NAME: "Fede" },
         read: (fm: FileMaker) => fm.getRecord<MockPersonRecord>("people", "1"),
         expected: { ID: "1", NAME: "Fede" },
       },
       {
         name: "getRecordsWithCount",
-        path: "people?$count=true&$format=application/json",
+        path: "people?$count=true&$format=application%2Fjson",
         data: { "@odata.count": 7, value: [{ ID: "1" }] },
         read: (fm: FileMaker) =>
           fm.getRecordsWithCount<MockPersonRecord>("people"),
@@ -74,14 +74,14 @@ describe("dedupe", () => {
       },
       {
         name: "subquery",
-        path: "people('1')/orders?$format=application/json",
+        path: "people('1')/orders?$format=application%2Fjson",
         data: { value: [{ ID: "o1" }] },
         read: (fm: FileMaker) => fm.subquery(subqueryParams),
         expected: [{ ID: "o1" }],
       },
       {
         name: "crossjoin",
-        path: "$crossjoin(people,orders)?$format=application/json",
+        path: "$crossjoin(people,orders)?$format=application%2Fjson",
         data: "joined",
         read: (fm: FileMaker) => fm.crossjoin(crossjoinParams),
         expected: "joined",
