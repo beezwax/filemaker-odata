@@ -340,7 +340,7 @@ async getValue(table: string, id: string, field: string): Promise<Uint8Array | A
 - `id`: The record ID
 - `field`: The field name to retrieve
 
-**Returns:** The raw field value. In Node it is a `Buffer`, which is a `Uint8Array`. In browsers it is an `ArrayBuffer`.
+**Returns:** The raw field value. When the global `Buffer` exists, as in Node, it is a `Buffer`, which is a `Uint8Array`. Otherwise it is an `ArrayBuffer`.
 
 **Example:**
 
