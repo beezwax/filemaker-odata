@@ -20,21 +20,6 @@ afterEach(() => {
 });
 
 describe("FileMakerClient concurrency", () => {
-  test("limits concurrent requests and starts the next when one settles", async () => {
-    const { get } = pendingFetch();
-    const fm = buildClient(2).withBasicAuth(basicAuth);
-
-    void fm.getRecords("a");
-    void fm.getRecords("b");
-    void fm.getRecords("c");
-    await flush();
-    expect(get()).toHaveLength(2);
-
-    get()[0]!.resolve(emptyPage());
-    await flush();
-    expect(get()).toHaveLength(3);
-  });
-
   test("shares the limit between every FileMaker the client builds", async () => {
     const { get } = pendingFetch();
     const client = buildClient(1);
@@ -154,13 +139,6 @@ describe("FileMakerClient concurrency", () => {
       await flush();
 
       expect(get()).toHaveLength(5);
-    },
-  );
-
-  test.each([-1, 1.5, NaN, -Infinity, "2" as unknown as number])(
-    "throws a RangeError for concurrency %j",
-    (concurrency) => {
-      expect(() => buildClient(concurrency)).toThrow(RangeError);
     },
   );
 

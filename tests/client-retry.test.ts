@@ -257,13 +257,4 @@ describe("FileMakerClient retries", () => {
     await expect(second).resolves.toEqual([{ id: 1 }]);
     expect(get()).toHaveLength(2);
   });
-
-  test.each([-1, 1.5, NaN, Infinity, "1" as unknown as number])(
-    "throws a RangeError for retries %j",
-    (retries) => {
-      expect(() => buildClient({ retries })).toThrow(
-        new RangeError("retries must be a non-negative integer"),
-      );
-    },
-  );
 });

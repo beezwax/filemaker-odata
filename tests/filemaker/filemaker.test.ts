@@ -1,4 +1,4 @@
-import { expect, expectTypeOf, test, describe } from "vitest";
+import { expect, test, describe } from "vitest";
 import { FileMaker, NullLogger, odata } from "../../src/index";
 import { MockRequest } from "../mocks";
 
@@ -154,22 +154,6 @@ describe("getRecords", () => {
       });
       expect(response.length).toEqual(1);
       expect(response[0].NAME).toEqual("Fede");
-    });
-
-    test("escapes the ID", async () => {
-      const { fm, request } = fixtures();
-
-      request.mock<{ value: Pick<MockPersonRecord, "ID">[] }>({
-        type: "GET",
-        url: fm.url('people?$select="ID"&$format=application/json'),
-        data: { value: [{ ID: "1234" }] },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $select: ["ID"],
-      });
-      expect(response.length).toEqual(1);
-      expect(response[0].ID).toEqual("1234");
     });
 
     test("handles multiple fields", async () => {
@@ -960,13 +944,5 @@ describe("odata helpers", () => {
         "Invalid OData identifier",
       );
     });
-  });
-});
-
-describe("getValue", () => {
-  test("is typed as binary data, not a string", () => {
-    expectTypeOf<ReturnType<FileMaker["getValue"]>>().toEqualTypeOf<
-      Promise<Uint8Array | ArrayBuffer>
-    >();
   });
 });

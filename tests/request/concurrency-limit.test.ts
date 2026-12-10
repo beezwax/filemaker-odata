@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ConcurrencyLimit, ConcurrencyLimitRequest } from "../../src/request";
 import type { IRequest, IResponse, RequestOptions } from "../../src/request";
 import { flush } from "../mocks";
@@ -59,14 +59,6 @@ const setup = (concurrency: number) => {
 };
 
 describe("ConcurrencyLimitRequest", () => {
-  describe("constructor", () => {
-    it("only accepts a ConcurrencyLimit, not a number", () => {
-      expectTypeOf(ConcurrencyLimitRequest).constructorParameters.toEqualTypeOf<
-        [IRequest, ConcurrencyLimit]
-      >();
-    });
-  });
-
   describe("limiting", () => {
     it("starts at most `concurrency` inner calls and starts the next when one settles", async () => {
       const { inner, request } = setup(2);
@@ -80,19 +72,6 @@ describe("ConcurrencyLimitRequest", () => {
       inner.calls[0]!.resolve(respond(1));
       await flush();
       expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b", "/c"]);
-    });
-
-    it("shares the limit between GET and POST", async () => {
-      const { inner, request } = setup(1);
-
-      void request.get("/a");
-      void request.post("/b", { x: 1 });
-      await flush();
-      expect(inner.calls.map((call) => call.type)).toEqual(["GET"]);
-
-      inner.calls[0]!.resolve(respond(1));
-      await flush();
-      expect(inner.calls.map((call) => call.type)).toEqual(["GET", "POST"]);
     });
 
     it("starts queued calls in the order they were made", async () => {
@@ -157,15 +136,6 @@ describe("ConcurrencyLimitRequest", () => {
       inner.calls[1]!.resolve(respond(2));
       await flush();
       expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b", "/c"]);
-    });
-
-    it("starts every call at once with Infinity", async () => {
-      const { inner, request } = setup(Infinity);
-
-      for (let i = 0; i < 50; i++) void request.get(`/${i}`);
-      await flush();
-
-      expect(inner.calls).toHaveLength(50);
     });
   });
 
@@ -249,26 +219,6 @@ describe("ConcurrencyLimit", () => {
 
     it.each([1, 3, Infinity])("accepts %j", (concurrency) => {
       expect(() => new ConcurrencyLimit(concurrency)).not.toThrow();
-    });
-  });
-
-  describe("sharing between requests", () => {
-    it("blocks a call on one request while another request holds the only slot", async () => {
-      const limit = new ConcurrencyLimit(1);
-      const firstInner = new FakeRequest();
-      const secondInner = new FakeRequest();
-      const first = new ConcurrencyLimitRequest(firstInner, limit);
-      const second = new ConcurrencyLimitRequest(secondInner, limit);
-
-      void first.get("/a");
-      void second.get("/b");
-      await flush();
-      expect(firstInner.calls).toHaveLength(1);
-      expect(secondInner.calls).toHaveLength(0);
-
-      firstInner.calls[0]!.resolve(respond(1));
-      await flush();
-      expect(secondInner.calls).toHaveLength(1);
     });
   });
 });

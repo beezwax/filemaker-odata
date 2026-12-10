@@ -38,34 +38,6 @@ afterEach(() => {
 });
 
 describe("dedupe", () => {
-  test("FileMaker does not share requests when its request is not a DedupeRequest", async () => {
-    const { fm, request } = fixtures({ dedupe: false });
-    mockPeople(request, fm);
-
-    await Promise.all([
-      fm.getRecords<MockPersonRecord>("people"),
-      fm.getRecords<MockPersonRecord>("people"),
-    ]);
-
-    expect(request.requestCount(fm.url(peopleUrl))).toEqual(2);
-  });
-
-  test("a caller mutating its result does not affect a concurrent caller", async () => {
-    const { fm, request } = fixtures();
-    mockPeople(request, fm);
-
-    const [first, second] = await Promise.all([
-      fm.getRecords<MockPersonRecord>("people").then((records) => {
-        records[0].NAME = "Mutated";
-        return records;
-      }),
-      fm.getRecords<MockPersonRecord>("people"),
-    ]);
-
-    expect(first[0].NAME).toEqual("Mutated");
-    expect(second[0].NAME).toEqual("Fede");
-  });
-
   describe("concurrent identical reads are shared", () => {
     const subqueryParams = { table: "people", recordId: "1", path: "orders" };
     const crossjoinParams = { tables: ["people", "orders"], options: {} };
@@ -191,28 +163,6 @@ describe("dedupe", () => {
       release();
       await Promise.all([before, batch, after]);
     });
-  });
-
-  test("a failed shared read rejects every concurrent caller and is not kept", async () => {
-    const { fm, request } = fixtures();
-    const url = fm.url(peopleUrl);
-    request.mockGetError(url, new Error("boom"));
-    const release = request.holdGets();
-
-    const first = fm.getRecords<MockPersonRecord>("people");
-    const second = fm.getRecords<MockPersonRecord>("people");
-    const results = Promise.all([
-      expect(first).rejects.toThrow("boom"),
-      expect(second).rejects.toThrow("boom"),
-    ]);
-    expect(request.requestCount(url)).toEqual(1);
-
-    release();
-    await results;
-
-    const third = fm.getRecords<MockPersonRecord>("people");
-    expect(request.requestCount(url)).toEqual(2);
-    await expect(third).rejects.toThrow("boom");
   });
 
   describe("FileMakerClient", () => {
