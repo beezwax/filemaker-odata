@@ -1,6 +1,6 @@
-import { isRequestError, type IRequest } from "./request";
-import { OperationBuilder } from "./operations/builder";
-import type { ILogger } from "./logger";
+import { isRequestError, type IRequest } from "../request";
+import { OperationBuilder } from "./builder/builder";
+import type { ILogger } from "../logger";
 
 interface FileMakerScriptResponse<T> {
   scriptResult: { code: number; resultParameter?: T };

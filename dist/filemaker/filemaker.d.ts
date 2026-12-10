@@ -1,6 +1,6 @@
-import { IRequest } from './request';
-import { OperationBuilder } from './operations/builder';
-import { ILogger } from './logger';
+import { IRequest } from '../request';
+import { OperationBuilder } from './builder/builder';
+import { ILogger } from '../logger';
 type OrderByClause<T> = [keyof T, "asc" | "desc"];
 interface QueryOptions<T> {
     $select?: (keyof T)[];

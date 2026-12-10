@@ -1,4 +1,4 @@
-import { FileMaker } from './filemaker';
+import { FileMaker } from './filemaker/filemaker';
 import { ILogger } from './logger';
 /**
  * A facade class that simplifies the creation and configuration of FileMaker
