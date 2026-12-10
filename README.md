@@ -404,10 +404,11 @@ const fm = new FileMaker({
 
 ## Upgrading to 1.2.0
 
-- The library now percent-encodes every query option value (`$filter`,
-  `$select`, `$orderby`, `$expand`, and the rest) when it builds the request
-  URL. This fixes a bug where `%27`, `&`, or `#` inside a value could change the
-  query, which let a user value escape `odata.string()`.
+- The library now percent-encodes the values of the query options the library
+  builds for record requests (`$filter`, `$select`, `$orderby`, `$expand`,
+  `$top`, `$skip`, `$count`, `$format`) when it builds the request URL. This
+  fixes a bug where `%27`, `&`, or `#` inside a value could change the query,
+  which let a user value escape `odata.string()`.
 - Breaking: if you already call `encodeURIComponent` on a `$filter` (or another
   query value) yourself, remove it. The library now encodes it, so a pre-encoded
   value is encoded twice and the server sees the literal text, for example

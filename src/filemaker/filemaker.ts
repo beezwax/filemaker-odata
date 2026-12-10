@@ -428,10 +428,14 @@ export class FileMaker {
     return resolved.href;
   }
 
-  private parameterize<T>(options?: QueryOptions<T>) {
-    // When no options given, return a default option for the JSON format
-    if (options === undefined) return "$format=application%2Fjson";
+  // Params hold raw values; this is the only place they are encoded.
+  private toQuery(params: Record<string, string | number>) {
+    return Object.entries(params)
+      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+      .join("&");
+  }
 
+  private parameterize<T>(options: QueryOptions<T> = {}) {
     const params: Record<string, string | number> = {};
 
     if (options.$select !== undefined)
@@ -463,15 +467,13 @@ export class FileMaker {
     const includeMetadata = options.$metadata ?? true;
     params.$format = `${options.$format === "xml" ? "application/xml" : "application/json"}${includeMetadata ? "" : ";odata.metadata=none"}`;
 
-    return Object.entries(params)
-      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
-      .join("&");
+    return this.toQuery(params);
   }
 
   private parameterizeCount<T>(options?: CountQueryOptions<T>) {
     if (options?.$filter === undefined) return "";
 
-    return `$filter=${encodeURIComponent(String(options.$filter))}`;
+    return this.toQuery({ $filter: String(options.$filter) });
   }
 
   private log(value: unknown) {
