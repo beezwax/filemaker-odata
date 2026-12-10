@@ -1,7 +1,7 @@
 # FileMaker OData
 
 This is a TypeScript and JavaScript library for FileMaker's OData API. It runs
-in Node 24 or later and in browsers.
+in Node 24 or later and in browsers, and has no runtime dependencies.
 
 For every method and query option, see the [API reference](./API.md).
 

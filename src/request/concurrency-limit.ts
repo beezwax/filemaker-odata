@@ -1,4 +1,3 @@
-import pLimit from "p-limit";
 import type { IRequest, IResponse, RequestOptions } from "./request";
 
 const isValidConcurrency = (concurrency: unknown): boolean =>
@@ -16,7 +15,9 @@ const isValidConcurrency = (concurrency: unknown): boolean =>
  * compete for the same slots.
  */
 export class ConcurrencyLimit {
-  private limit: ReturnType<typeof pLimit>;
+  private readonly concurrency: number;
+  private active = 0;
+  private readonly waiting: Array<() => void> = [];
 
   constructor(concurrency: number) {
     if (!isValidConcurrency(concurrency)) {
@@ -25,11 +26,25 @@ export class ConcurrencyLimit {
       );
     }
 
-    this.limit = pLimit(concurrency);
+    this.concurrency = concurrency;
   }
 
-  run<T>(task: () => Promise<T>): Promise<T> {
-    return this.limit(task);
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active < this.concurrency) {
+      this.active++;
+    } else {
+      // The releasing task hands its slot straight to us, so `active` is
+      // unchanged and newer calls cannot jump the queue.
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    }
+
+    try {
+      return await task();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.active--;
+    }
   }
 }
 
