@@ -1,8 +1,8 @@
 # FileMaker API Reference
 
-This document provides detailed documentation for all methods available in the `FileMaker` class.
+This document is the reference for the `FileMaker` and `FileMakerClient` classes. For setup, authentication, and guides on the client options, see the [README](./README.md).
 
-## Table of Contents
+## Table of contents
 
 - [Configuration](#configuration)
 - [Methods](#methods)
@@ -17,18 +17,31 @@ This document provides detailed documentation for all methods available in the `
   - [crossjoin()](#crossjoin)
   - [batch()](#batch)
   - [script()](#script)
-- [Query Options](#query-options)
+- [Query options](#query-options)
   - [Paging](#paging)
-- [OData Sanitization Utilities](#odata-sanitization-utilities)
+- [Errors](#errors)
+- [OData helpers](#odata-helpers)
 
 ## Configuration
 
-### FileMaker Constructor
+### FileMakerClient constructor
 
-The `FileMaker` class constructor takes the following options (this is an options object, not an exported type):
+`FileMakerClient` creates authenticated `FileMaker` instances with `withBasicAuth()` and `withOAuth()`. Its constructor takes these options:
+
+- `server`: The FileMaker server hostname.
+- `database`: The FileMaker database name.
+- `agent?: unknown`: An undici `Agent`, which the client gives to `fetch` as the `dispatcher`. Use it for self-signed certificates or to remove the 5 minute limits of `fetch`. Node only. An `https.Agent` does not work. See [Custom undici agent](./README.md#custom-undici-agent).
+- `logger?: ILogger`: A logger. Defaults to the standard logger.
+- `dedupe?: boolean`: Default `true`. Deduplicates identical concurrent reads. See [Request deduplication](./README.md#request-deduplication).
+- `concurrency?: number`: Default no limit. The maximum number of HTTP requests sent at the same time. See [Request concurrency limit](./README.md#request-concurrency-limit).
+- `timeout?: number`: Default no timeout. Milliseconds without response data before a request fails with `RequestTimeoutError`. See [Request timeout](./README.md#request-timeout).
+- `retries?: number`: Default `1`. How many times a failed request is retried. `0` turns retries off. See [Request retries](./README.md#request-retries).
+
+### FileMaker constructor
+
+Use `FileMakerClient` in most cases. To construct `FileMaker` yourself, pass an options object (this is not an exported type):
 
 ```typescript
-// FileMaker constructor options
 {
   server: string;
   database: string;
@@ -37,31 +50,16 @@ The `FileMaker` class constructor takes the following options (this is an option
 }
 ```
 
-- `server` — The FileMaker server hostname
-- `database` — The FileMaker database name
-- `logger` — A logger instance implementing `ILogger`
-- `request` — An `IRequest` instance for making HTTP requests. It is used as given. To deduplicate reads on a `FileMaker` you create directly, wrap it: `request: new DedupeRequest(request)`. To limit concurrent requests on a `FileMaker` you create directly, wrap it in `ConcurrencyLimitRequest` (inside `DedupeRequest` when using both), e.g. `request: new DedupeRequest(new ConcurrencyLimitRequest(request, new ConcurrencyLimit(2)))`. To retry transient failures, wrap it in `RetryRequest` (innermost), e.g. `request: new DedupeRequest(new RetryRequest(request, { retries: 1 }))`. See [`dedupe`, `concurrency` and `retries` in the FileMakerClient constructor](#filemakerclient-constructor).
-
-**Note:** In most cases, you'll use `FileMakerClient` to create authenticated instances rather than constructing `FileMaker` directly. See the [README](./README.md) for authentication examples.
-
-### FileMakerClient Constructor
-
-The `FileMakerClient` constructor accepts the following options:
-
-- `server` — The FileMaker server hostname
-- `database` — The FileMaker database name
-- `agent?: unknown` — Optional undici `Agent`, passed to `fetch` as the `dispatcher` (e.g., for self-signed certificates: `new Agent({ connect: { rejectUnauthorized: false } })` from `undici`). Node only; browsers ignore it. An `https.Agent` does not work: every request fails with a `RequestError` whose message is `"fetch failed"` and whose `failure` is `"other"`, so pass an undici `Agent` instead. `undici` is not a dependency of this package, so install it yourself, in the same major version that your Node.js bundles (`node -p process.versions.undici`). In Node, `fetch` fails a request after 5 minutes (300000 ms) without response headers, or 5 minutes between body chunks. An `Agent` has the same limits by default. To remove them, pass `new Agent({ headersTimeout: 0, bodyTimeout: 0 })`. See the [Custom HTTPS agent](./README.md#custom-https-agent) section in the README.
-- `logger?: ILogger` — Optional logger instance (defaults to standard logger)
-- `dedupe?: boolean` (default: `true`) — When enabled, identical concurrent read requests made through the same FileMaker instance are deduplicated, with all callers receiving their own copy of the result. Reads are deduplicated only when the URL, response type, and request headers all match. See the [Request Deduplication](./README.md#request-deduplication) section in the README for details.
-- `concurrency?: number` (default: no limit) — Maximum number of HTTP requests sent at the same time, shared by every FileMaker instance the client creates. Extra requests wait in a first-in, first-out queue. Leaving it out, or passing `undefined`, `0`, or `Infinity`, means no limit; other values must be a positive integer or the constructor throws a `RangeError`. See the [Request Concurrency Limit](./README.md#request-concurrency-limit) section in the README for details.
-- `timeout?: number` (default: no timeout) — Limit for each HTTP request, in milliseconds. A request fails when no response data is received for `timeout` ms. The timer starts when the request is sent and restarts on every chunk of response data received, so a response that keeps sending data is not cut off. This works the same in Node and browsers. It applies to every request the client makes, including each page that `getRecords` follows. Time spent waiting in the `concurrency` queue does not count. A script or batch that runs on the server longer than the timeout fails on the client, but FileMaker can still finish the work. A timed-out request rejects with `RequestTimeoutError` (detect it with `isRequestTimeoutError`). Leaving it out, or passing `undefined`, `0`, or `Infinity`, means no timeout; other values must be a positive number up to `2147483647` or the constructor throws a `RangeError`. In Node, `fetch` also has its own limits of 300000 ms (5 minutes) for the response headers and between body chunks. They apply even when `timeout` is not set, and a `timeout` above 300000 has no effect. When they fail a request, it rejects with a `RequestError` whose `failure` is `"interrupted"`. To remove these limits, pass an undici `Agent` as `agent` with `headersTimeout: 0, bodyTimeout: 0`. See the [Request Timeout](./README.md#request-timeout) section in the README for details.
-- `retries?: number` (default: `1`) — How many times a request that failed in a transient way is retried. Reads are retried on any transient failure, scripts and batches only when they most likely never reached FileMaker; pass `0` to turn retries off. See the [Request Retries](./README.md#request-retries) section in the README for details.
+- `server`: The FileMaker server hostname.
+- `database`: The FileMaker database name.
+- `logger`: A logger that implements `ILogger`.
+- `request`: An `IRequest` for HTTP requests. The class uses it as given, so it does not deduplicate, limit concurrency, or retry unless you wrap it. See [Use FileMaker without FileMakerClient](./README.md#use-filemaker-without-filemakerclient).
 
 ## Methods
 
 ### url()
 
-Constructs a fully-qualified URL for FileMaker OData API endpoints.
+Builds the full URL for FileMaker OData API endpoints.
 
 **Signature:**
 
@@ -71,7 +69,7 @@ url(path: string): string
 
 **Parameters:**
 
-- `path` - The API path relative to the database endpoint
+- `path`: The API path relative to the database endpoint
 
 **Returns:** A complete HTTPS URL string
 
@@ -109,7 +107,7 @@ console.log(metadata);
 
 Retrieves records from a specified table with optional query options.
 
-Results over 10,000 records are fetched automatically. See [Paging](#paging).
+The method fetches every page of a result over 10,000 records. See [Paging](#paging).
 
 **Signature:**
 
@@ -119,8 +117,8 @@ async getRecords<T>(table: string, options?: QueryOptions<T>): Promise<T[]>
 
 **Parameters:**
 
-- `table` - The name of the table to query
-- `options` - Optional query options (see [Query Options](#query-options))
+- `table`: The name of the table to query
+- `options`: Optional query options (see [Query Options](#query-options))
 
 **Returns:** An array of records
 
@@ -173,7 +171,7 @@ const multiOrderedRecords = await fm.getRecords<CustomerRecord>("Customers", {
 Retrieves records along with the total count of matching records (ignoring pagination).
 Supports both OData `@odata.count` and FileMaker `@count` response fields.
 
-Results over 10,000 records are fetched automatically. See [Paging](#paging).
+The method fetches every page of a result over 10,000 records. See [Paging](#paging).
 
 **Signature:**
 
@@ -186,13 +184,13 @@ async getRecordsWithCount<T>(
 
 **Parameters:**
 
-- `table` - The name of the table to query
-- `options` - Optional query options (see [Query Options](#query-options))
+- `table`: The name of the table to query
+- `options`: Optional query options (see [Query Options](#query-options))
 
 **Returns:** An object containing:
 
-- `data` - Array of records (all pages)
-- `count` - Total number of matching records from the first response
+- `data`: Array of records (all pages)
+- `count`: Total number of matching records from the first response
 
 **Example:**
 
@@ -231,8 +229,8 @@ async countRecords<T>(
 
 **Parameters:**
 
-- `table` - The name of the table to count
-- `options` - Optional count query options. Currently supports `$filter`.
+- `table`: The name of the table to count
+- `options`: Optional count query options. Currently supports `$filter`.
 
 **Returns:** The count as a number
 
@@ -276,9 +274,9 @@ async getRecord<T>(
 
 **Parameters:**
 
-- `table` - The name of the table
-- `id` - The record ID (primary key value)
-- `options` - Optional query options (supports `$select`, `$expand`, `$format`, `$metadata`)
+- `table`: The name of the table
+- `id`: The record ID (primary key value)
+- `options`: Optional query options (supports `$select`, `$expand`, `$format`, `$metadata`)
 
 **Returns:** A single record object
 
@@ -338,9 +336,9 @@ async getValue(table: string, id: string, field: string): Promise<string>
 
 **Parameters:**
 
-- `table` - The name of the table
-- `id` - The record ID
-- `field` - The field name to retrieve
+- `table`: The name of the table
+- `id`: The record ID
+- `field`: The field name to retrieve
 
 **Returns:** The raw field value. In Node it is a `Buffer` (an `Uint8Array`). In browsers it is an `ArrayBuffer`. The declared type is `Promise<string>`, but the value is binary.
 
@@ -361,7 +359,7 @@ fs.writeFileSync("product.jpg", imageData);
 
 Retrieves related records through a relationship/portal.
 
-Results over 10,000 records are fetched automatically. See [Paging](#paging).
+The method fetches every page of a result over 10,000 records. See [Paging](#paging).
 
 **Signature:**
 
@@ -376,10 +374,10 @@ async subquery<T>(params: {
 
 **Parameters:**
 
-- `table` - The parent table name
-- `recordId` - The parent record ID
-- `path` - The relationship/portal name
-- `options` - Optional query options
+- `table`: The parent table name
+- `recordId`: The parent record ID
+- `path`: The relationship/portal name
+- `options`: Optional query options
 
 **Returns:** An array of related records (all pages)
 
@@ -430,8 +428,8 @@ async crossjoin<T>(params: {
 
 **Parameters:**
 
-- `tables` - Array of table names to join
-- `options` - Query options object (supports `$filter`, `$expand`, `$format`, `$metadata`)
+- `tables`: Array of table names to join
+- `options`: Query options object (supports `$filter`, `$expand`, `$format`, `$metadata`)
 
 **Returns:** Response data (JSON or XML depending on format option)
 
@@ -462,7 +460,7 @@ const xmlResult = await fm.crossjoin({
 
 ### batch()
 
-Creates a batch operation builder for executing multiple create, update, and delete operations transactionally. All operations succeed together or all fail.
+Creates a batch builder that runs several create, update, and delete operations in one transaction. All operations succeed or all fail.
 
 **Signature:**
 
@@ -472,11 +470,11 @@ batch(): OperationBuilder
 
 **Returns:** An `OperationBuilder` instance for chaining operations
 
-**Available Operations:**
+**Available operations:**
 
-- `.create<T>({ table, record })` - Create a new record
-- `.update<T>({ table, record })` - Update an existing record (must include ID)
-- `.delete({ table, id })` - Delete a record
+- `.create<T>({ table, record })`: Create a new record
+- `.update<T>({ table, record })`: Update an existing record (must include ID)
+- `.delete({ table, id })`: Delete a record
 
 **Example:**
 
@@ -521,7 +519,7 @@ console.log(results[1]); // Update result
 console.log(results[2]); // Delete result
 ```
 
-**Transaction Behavior:**
+**Transaction behavior:**
 
 ```typescript
 interface CustomerRecord {
@@ -559,13 +557,13 @@ async script<T>(
 
 **Parameters:**
 
-- `name` - The name of the FileMaker script to execute
-- `params` - Optional parameters to pass to the script
+- `name`: The name of the FileMaker script to execute
+- `params`: Optional parameters to pass to the script
 
 **Returns:** An object containing:
 
-- `success` - `true` if script returned code 0, `false` otherwise
-- `data` - The script's result parameter (only present if successful)
+- `success`: `true` if script returned code 0, `false` otherwise
+- `data`: The script's result parameter (only present if successful)
 
 **Example:**
 
@@ -614,7 +612,7 @@ if (validation.success && validation.data) {
 
 ---
 
-## Query Options
+## Query options
 
 Most query methods accept an optional `QueryOptions` parameter for filtering, sorting, and pagination.
 
@@ -634,7 +632,7 @@ interface QueryOptions<T> {
 
 ### $select
 
-Select specific fields to return (reduces payload size).
+Select the fields to return. This makes the response smaller.
 
 ```typescript
 interface CustomerRecord {
@@ -684,26 +682,6 @@ const records = await fm.getRecords<ProductRecord>("Products", {
   $top: 20,
 });
 ```
-
-### Paging
-
-FileMaker returns at most 10,000 records per response. The `getRecords()`, `getRecordsWithCount()`, and `subquery()` methods follow `@odata.nextLink` or `@nextLink` and return all records. Use `$top` to limit the number of records.
-
-```typescript
-// Get all records (automatic paging)
-const all = await fm.getRecords("Products");
-
-// Get only the first 100 records
-const limited = await fm.getRecords("Products", { $top: 100 });
-```
-
-**Important behavior:**
-
-- If the data changes while pages are being fetched, records can be duplicated or missed. Each page is a separate request.
-- If any page request fails, the method throws. No partial result is returned.
-- A next link to a different origin than the configured server is refused. The method throws.
-- XML responses (`$format: "xml"`) are not paged.
-- For `getRecordsWithCount()`, `count` comes from the first response. `data` holds all pages.
 
 ### $filter
 
@@ -878,7 +856,7 @@ const withoutMetadata = await fm.getRecords<ProductRecord>("Products", {
 // Response contains only the raw data
 ```
 
-### Combining Options
+### Combining options
 
 All query options can be combined for complex queries.
 
@@ -902,9 +880,49 @@ console.log(`Found ${result.count} products`);
 console.log(`Showing ${result.data.length} results`);
 ```
 
+### Paging
+
+FileMaker returns at most 10,000 records per response. The `getRecords()`, `getRecordsWithCount()`, and `subquery()` methods follow `@odata.nextLink` or `@nextLink` and return all records. Use `$top` to limit the number of records.
+
+```typescript
+// Get all records (automatic paging)
+const all = await fm.getRecords("Products");
+
+// Get only the first 100 records
+const limited = await fm.getRecords("Products", { $top: 100 });
+```
+
+**Behavior:**
+
+- If the data changes while pages are being fetched, records can be duplicated or missed. Each page is a separate request.
+- If any page request fails, the method throws. No partial result is returned.
+- A next link to a different origin than the configured server is refused. The method throws.
+- XML responses (`$format: "xml"`) are not paged.
+- For `getRecordsWithCount()`, `count` comes from the first response. `data` holds all pages.
+
 ---
 
-## OData Sanitization Utilities
+## Errors
+
+A failed request throws a `RequestError`. Use `isRequestError(error)` to detect it. It has these fields:
+
+- `message`: The error message. A network failure has the message of `fetch`, for example `fetch failed`. Do not match on it. Use `failure`.
+- `status`: The HTTP status, when the server or a proxy answered.
+- `contentType`: The lowercase `Content-Type` of the error response, when it had one. The error keeps no other header.
+- `data`: The response body of an error response. It is parsed JSON when the response is JSON, otherwise text.
+- `failure`: Why the request failed, as a `RequestFailure`:
+  - `"not-connected"`: The connection could not be made.
+  - `"interrupted"`: The connection failed after the request may have been sent, or the request timed out.
+  - `"response"`: The server or a proxy answered with an error status.
+  - `"other"`: Any other cause, such as an `https.Agent` passed as `agent`, or a request that was cancelled.
+
+A request that hits the `timeout` option rejects with `RequestTimeoutError`, a subclass of `RequestError` with a `timeout` field. Use `isRequestTimeoutError(error)` to detect it.
+
+`RetryRequest` decides about retries from `status`, `contentType`, and `failure`. An `IRequest` of your own that you wrap in `RetryRequest` must set them. See [Request retries](./README.md#request-retries).
+
+---
+
+## OData helpers
 
 The package exports an `odata` helper object for constructing OData literals and
 validating identifiers when building query strings.
@@ -966,7 +984,7 @@ trusted metadata or allow-listed identifiers, not arbitrary user text.
 odata.identifier("Customer Name"); // "\"Customer Name\""
 ```
 
-### Safe Filter Interpolation
+### Safe filter interpolation
 
 ```typescript
 const records = await fm.getRecords("Customers", {
