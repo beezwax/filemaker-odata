@@ -362,6 +362,18 @@ describe("Request failure kind", () => {
       "interrupted",
     ],
     [
+      "a fetch failure whose cause has no known code",
+      new TypeError("fetch failed", {
+        cause: new TypeError("agent.dispatch is not a function"),
+      }),
+      "other",
+    ],
+    [
+      "a fetch failure whose cause has an unknown code",
+      fetchFailure("ESOMETHING"),
+      "other",
+    ],
+    [
       "a cancelled request",
       new DOMException("This operation was aborted", "AbortError"),
       "other",
@@ -630,6 +642,28 @@ describe("Request with the real fetch", () => {
 
         expect(error).toBeInstanceOf(RequestError);
         expect(error.failure).toBe("interrupted");
+      },
+    );
+  });
+
+  test("fails a request through an https.Agent as other", async () => {
+    // fetch needs an undici dispatcher; an https.Agent has no `dispatch`.
+    const moduleName = "node:https";
+    const https = (await import(/* @vite-ignore */ moduleName)) as {
+      Agent: new () => unknown;
+    };
+    await withServer(
+      (_req, res) => res.end("{}"),
+      async (url) => {
+        const request = new Request(
+          new NullFileMakerCredentials(),
+          new https.Agent(),
+        );
+        const error = await errorOf(request.get(url));
+
+        expect(error).toBeInstanceOf(RequestError);
+        expect(error.message).toBe("fetch failed");
+        expect(error.failure).toBe("other");
       },
     );
   });

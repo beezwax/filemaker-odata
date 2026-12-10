@@ -22,7 +22,9 @@ export const jsonResponse = (
     headers: { "Content-Type": "application/json", ...init.headers },
   });
 
-// A Response whose body the test writes chunk by chunk, or fails.
+// A Response whose body the test writes chunk by chunk, or fails. Given to a
+// `pendingFetch` call that has a signal, its body errors when the signal
+// aborts, as real fetch's does.
 export const streamingResponse = (init?: ResponseInit) => {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({
@@ -45,6 +47,41 @@ export const fetchFailure = (code: string, message = `connect ${code}`) =>
     cause: Object.assign(new Error(message), { code }),
   });
 
+// `response` with a body that errors with the signal's reason when it aborts,
+// as real fetch's body does.
+const abortable = (response: Response, signal: AbortSignal) => {
+  if (!response.body) return response;
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          controller.error(signal.reason);
+          reader.cancel(signal.reason).catch(() => undefined);
+        },
+        { once: true },
+      );
+    },
+    pull: async (controller) => {
+      try {
+        const { done, value } = await reader.read();
+        if (signal.aborted) return;
+        if (done) controller.close();
+        else controller.enqueue(value);
+      } catch (error) {
+        if (!signal.aborted) controller.error(error);
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+};
+
 type FetchSpy = { mock: { calls: unknown[][] } };
 
 // The RequestInit fetch received on its first call.
@@ -53,8 +90,8 @@ export const configOf = (spy: FetchSpy) =>
 
 // Replaces fetch with calls that stay pending until the test resolves (or
 // rejects) them. Calls are recorded by method, in order. A call whose init
-// carries a signal rejects with the signal's reason when it aborts, as real
-// fetch does.
+// carries a signal rejects with the signal's reason when it aborts, and errors
+// the body of the response it resolved with, as real fetch does.
 export const pendingFetch = () => {
   const getCalls: [string, RequestInit][] = [];
   const getUrls: string[] = [];
@@ -72,9 +109,11 @@ export const pendingFetch = () => {
       (isPost ? postCalls : getCalls).push([url, init]);
       if (!isPost) getUrls.push(url);
       return new Promise<Response>((resolve, reject) => {
-        (isPost ? postResolvers : getResolvers).push(resolve);
-        (isPost ? postRejecters : getRejecters).push(reject);
         const { signal } = init;
+        (isPost ? postResolvers : getResolvers).push((response) =>
+          resolve(signal ? abortable(response, signal) : response),
+        );
+        (isPost ? postRejecters : getRejecters).push(reject);
         signal?.addEventListener("abort", () => reject(signal.reason), {
           once: true,
         });

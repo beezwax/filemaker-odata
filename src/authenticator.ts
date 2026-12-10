@@ -86,9 +86,7 @@ export class FileMakerAuthenticator {
     });
 
     const redirectUrl = response.data as string;
-    const requestId =
-      (response.headers["x-fms-request-id"] as unknown as string | undefined) ??
-      "";
+    const requestId = response.headers["x-fms-request-id"] ?? "";
 
     if (requestId === undefined || requestId === "")
       throw new Error(

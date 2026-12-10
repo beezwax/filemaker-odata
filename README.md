@@ -162,8 +162,9 @@ For setup instructions see the `oauth-handler` repository's README.
 Some FileMaker servers have self-signed certificates. If you trust such a
 server, pass an [undici](https://undici.nodejs.org) `Agent` as `agent` to skip the
 certificate check. The client passes it to `fetch` as the `dispatcher`. This works
-in Node only. Browsers ignore it. An `https.Agent` does not work here and is silently
-ignored. `undici` is not a dependency of this package, so install it yourself
+in Node only. Browsers ignore it. An `https.Agent` does not work here: every
+request fails with a `RequestError` whose message is `fetch failed` and whose
+`failure` is `"other"`, so pass an undici `Agent` instead. `undici` is not a dependency of this package, so install it yourself
 (`npm i undici@7`). Use the same major version of `undici` that your Node.js
 bundles (`node -p process.versions.undici`). A different major, such as `undici@8`
 on Node 24, fails with `invalid onRequestStart method`.
@@ -445,8 +446,9 @@ The client decides retries from these fields, so an `IRequest` of your own wrapp
 
 - `axios` is removed. The package has zero runtime dependencies.
 - Node 24 or later is required.
-- `agent` is now an undici `dispatcher`. An `https.Agent` is silently ignored. See
-  [Custom HTTPS agent](#custom-https-agent).
+- `agent` is now an undici `dispatcher`. An `https.Agent` makes every request
+  fail with a `RequestError` (`fetch failed`, `failure: "other"`), so pass an
+  undici `Agent` instead. See [Custom HTTPS agent](#custom-https-agent).
 - Response headers are a plain object with lowercase keys.
 - In Node, `fetch` fails a request after 5 minutes without response headers, or 5
   minutes between body chunks, even with no `timeout`. A `timeout` above 300000 ms has

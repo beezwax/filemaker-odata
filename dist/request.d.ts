@@ -23,7 +23,7 @@ export declare class RequestTimeoutError extends RequestError {
 }
 export declare const isRequestError: (error: unknown) => error is RequestError;
 export declare const isRequestTimeoutError: (error: unknown) => error is RequestTimeoutError;
-export type IResponseHeaders = Record<string, string>;
+export type IResponseHeaders = Record<string, string | undefined>;
 export interface IResponse<T> {
     data: T;
     headers: IResponseHeaders;
@@ -32,8 +32,6 @@ export interface IRequest {
     get<T>(url: string, options?: RequestOptions): Promise<IResponse<T>>;
     post<T>(url: string, params: string | Record<string, unknown> | null, options?: RequestOptions): Promise<IResponse<T>>;
 }
-type PlainObject = Record<string, unknown>;
-export declare const mergeDeep: (target: PlainObject, source: PlainObject) => PlainObject;
 /**
  * An IRequest implementation using the global `fetch`
  */
@@ -44,8 +42,7 @@ export declare class Request implements IRequest {
     constructor(credentials: FileMakerCredentials, agent?: unknown, timeout?: number);
     private init;
     private send;
-    private fetch;
+    private exchange;
     get<T>(url: string, options?: RequestOptions): Promise<IResponse<T>>;
     post<T>(url: string, params: string | Record<string, unknown> | null, options?: RequestOptions): Promise<IResponse<T>>;
 }
-export {};

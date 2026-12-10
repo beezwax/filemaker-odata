@@ -7,7 +7,7 @@ class g extends Error {
     super(t), this.name = "RequestError", this.data = e, this.status = s?.status, this.contentType = s?.contentType, this.failure = s?.failure ?? "other";
   }
 }
-class O extends g {
+class v extends g {
   timeout;
   constructor(t) {
     super(`Request timed out after ${t} ms`, void 0, {
@@ -15,14 +15,14 @@ class O extends g {
     }), this.name = "RequestTimeoutError", this.timeout = t;
   }
 }
-const h = (r) => r instanceof g, R = (r) => r instanceof O, x = /* @__PURE__ */ new Set([
+const h = (r) => r instanceof g, O = (r) => r instanceof v, R = /* @__PURE__ */ new Set([
   "ECONNREFUSED",
   "ENOTFOUND",
   "EAI_AGAIN",
   "EHOSTUNREACH",
   "ENETUNREACH",
   "UND_ERR_CONNECT_TIMEOUT"
-]), k = /* @__PURE__ */ new Set([
+]), M = /* @__PURE__ */ new Set([
   "ECONNRESET",
   "ECONNABORTED",
   "ETIMEDOUT",
@@ -37,39 +37,34 @@ const h = (r) => r instanceof g, R = (r) => r instanceof O, x = /* @__PURE__ */ 
     if (t.has(e)) return;
     t.add(e);
     const { code: s, cause: i } = e;
-    if (typeof s == "string" && (x.has(s) || k.has(s)))
+    if (typeof s == "string" && (R.has(s) || M.has(s)))
       return s;
     e = i;
   }
-}, N = (r) => {
+}, k = (r) => {
   const t = D(r);
-  return t !== void 0 ? x.has(t) ? "not-connected" : "interrupted" : r instanceof TypeError ? "interrupted" : "other";
-}, m = (r) => r instanceof Error ? r.message : String(r), S = (r) => {
-  const t = {};
-  return r.forEach((e, s) => {
-    t[s.toLowerCase()] = e;
-  }), t;
-}, C = (r) => new TextDecoder().decode(r), I = (r) => {
+  return t !== void 0 ? R.has(t) ? "not-connected" : "interrupted" : r instanceof TypeError && r.cause === void 0 ? "interrupted" : "other";
+}, $ = (r) => r instanceof Error ? r.message : String(r), N = (r) => Object.fromEntries(r), x = (r) => new TextDecoder().decode(r), C = (r) => {
   if (r === "") return r;
   try {
     return JSON.parse(r);
   } catch {
     return r;
   }
-}, P = (r) => {
+}, S = (r) => {
   const { Buffer: t } = globalThis;
   return t ? t.from(r.buffer, r.byteOffset, r.byteLength) : r.buffer;
-}, L = (r, t = "json") => {
-  if (t === "arraybuffer") return P(r);
-  const e = C(r);
-  return t === "text" ? e : I(e);
-}, U = (r) => {
+}, P = (r, t = "json") => {
+  if (t === "arraybuffer") return S(r);
+  const e = x(r);
+  return t === "text" ? e : C(e);
+}, L = (r) => {
   const t = new Uint8Array(r.reduce((s, i) => s + i.byteLength, 0));
   let e = 0;
   for (const s of r)
     t.set(s, e), e += s.byteLength;
   return t;
-}, j = (r) => {
+}, U = (r) => {
   const t = new AbortController();
   let e = !1, s;
   const i = () => {
@@ -77,56 +72,41 @@ const h = (r) => r instanceof g, R = (r) => r instanceof O, x = /* @__PURE__ */ 
       e = !0, t.abort();
     }, r);
   };
-  i();
-  const n = new Promise(
-    (o, a) => t.signal.addEventListener("abort", () => a(new Error()), {
-      once: !0
-    })
-  );
-  return n.catch(() => {
-  }), {
+  return i(), {
     signal: t.signal,
-    restart: i,
-    race: (o) => Promise.race([o, n]),
-    get timedOut() {
-      return e;
-    },
+    onChunk: i,
+    // Our timer aborting the request surfaces as some other error, which the
+    // timeout replaces.
+    error: (n) => e ? new v(r) : n,
     stop: () => clearTimeout(s)
   };
-}, z = async (r, t) => {
+}, j = async (r, t) => {
   if (!r.body) return new Uint8Array();
   const e = r.body.getReader(), s = [];
   try {
     for (; ; ) {
-      const i = e.read(), { done: n, value: o } = await (t ? t.race(i) : i);
-      if (n) return U(s);
-      s.push(o), t?.restart();
+      const { done: i, value: n } = await e.read();
+      if (i) return L(s);
+      s.push(n), t?.();
     }
   } catch (i) {
     throw e.cancel().catch(() => {
     }), i;
   }
-}, $ = (r, t) => {
+}, m = (r, t) => {
   const e = r.headers.get("content-type")?.toLowerCase();
   let s;
   if (t) {
-    const i = C(t);
-    s = e?.includes("json") ? I(i) : i;
+    const i = x(t);
+    s = e?.includes("json") ? C(i) : i;
   }
   return new g(
     `Request failed with status code ${r.status}`,
     s,
     { status: r.status, contentType: e, failure: "response" }
   );
-}, H = (r, t) => {
-  for (const [e, s] of Object.entries(t)) {
-    for (const i of Object.keys(r))
-      i.toLowerCase() === e.toLowerCase() && delete r[i];
-    r[e] = s;
-  }
-  return r;
-}, b = (r, t) => Object.keys(r).some((e) => e.toLowerCase() === t), _ = "application/json, text/plain, */*";
-class F {
+}, z = "application/json, text/plain, */*";
+class I {
   credentials;
   agent;
   timeout;
@@ -136,50 +116,54 @@ class F {
     this.credentials = t, this.agent = e, this.timeout = s;
   }
   init(t, e, s) {
-    const i = H(
-      { ...e?.headers },
+    const i = new Headers(e?.headers);
+    for (const [o, a] of Object.entries(
       this.credentials.authorizationHeaders
-    );
-    b(i, "accept") || (i.Accept = _);
+    ))
+      i.set(o, a);
+    i.has("accept") || i.set("accept", z);
     const n = { method: t, headers: i };
-    return typeof s == "string" ? n.body = s : s !== null && (n.body = JSON.stringify(s), b(i, "content-type") || (i["Content-Type"] = "application/json")), this.agent !== void 0 && (n.dispatcher = this.agent), n;
+    return typeof s == "string" ? n.body = s : s !== null && (n.body = JSON.stringify(s), i.has("content-type") || i.set("content-type", "application/json")), this.agent !== void 0 && (n.dispatcher = this.agent), n;
   }
   async send(t, e, s) {
-    const i = this.timeout === void 0 ? void 0 : j(this.timeout);
+    if (this.timeout === void 0)
+      return this.exchange(t, e, s);
+    const i = U(this.timeout);
     try {
-      return await this.fetch(
+      return await this.exchange(
         t,
-        i ? { ...e, signal: i.signal } : e,
+        { ...e, signal: i.signal },
         s,
-        i
+        i.onChunk
       );
     } catch (n) {
-      throw i?.timedOut ? new O(this.timeout) : n;
+      throw i.error(n);
     } finally {
-      i?.stop();
+      i.stop();
     }
   }
-  async fetch(t, e, s, i) {
+  // Fetches the response and reads its body, rejecting with a RequestError.
+  async exchange(t, e, s, i) {
     let n;
     try {
-      n = await globalThis.fetch(t, e);
+      n = await fetch(t, e);
     } catch (a) {
-      throw new g(m(a), void 0, {
-        failure: N(a)
+      throw new g($(a), void 0, {
+        failure: k(a)
       });
     }
     let o;
     try {
-      o = await z(n, i);
+      o = await j(n, i);
     } catch (a) {
-      throw n.ok ? new g(m(a), void 0, {
+      throw n.ok ? new g($(a), void 0, {
         failure: "interrupted"
-      }) : $(n);
+      }) : m(n);
     }
-    if (!n.ok) throw $(n, o);
+    if (!n.ok) throw m(n, o);
     return {
-      data: L(o, s),
-      headers: S(n.headers)
+      data: P(o, s),
+      headers: N(n.headers)
     };
   }
   async get(t, e) {
@@ -202,7 +186,7 @@ class w {
     return {};
   }
 }
-class X {
+class H {
   requestId;
   identifier;
   constructor({
@@ -220,7 +204,7 @@ class X {
     };
   }
 }
-class B {
+class _ {
   username;
   password;
   constructor({ username: t, password: e }) {
@@ -232,7 +216,7 @@ class B {
     };
   }
 }
-class Ct {
+class Rt {
   authorization;
   constructor(t) {
     this.authorization = t;
@@ -243,12 +227,12 @@ class Ct {
     };
   }
 }
-class It {
+class xt {
   server;
   database;
   request;
   constructor({ server: t, database: e }) {
-    this.server = t, this.database = e, this.request = new F(new w());
+    this.server = t, this.database = e, this.request = new I(new w());
   }
   url(t) {
     return `https://${this.server}/fmi/data/vLatest/databases/${this.database}/${t}`;
@@ -323,7 +307,7 @@ class It {
     )).data.response.token ?? null;
   }
 }
-class V {
+class X {
   config;
   table;
   record;
@@ -370,7 +354,7 @@ Content-Length: ${this.byteLength(n)}\r
     return new TextEncoder().encode(t).byteLength;
   }
 }
-class G {
+class B {
   config;
   table;
   record;
@@ -416,7 +400,7 @@ Content-Length: ${this.byteLength(s)}\r
     return new TextEncoder().encode(t).byteLength;
   }
 }
-class J {
+class V {
   config;
   table;
   id;
@@ -456,7 +440,7 @@ DELETE ${this.url(this.table)}('${this.id}') HTTP/1.1\r
     return `https://${this.config.server}/fmi/odata/v4/${this.config.database}/${t}`;
   }
 }
-class Y {
+class G {
   operations;
   callback;
   config;
@@ -468,7 +452,7 @@ class Y {
     record: e
   }) {
     return this.operations.push(
-      new V({
+      new X({
         config: this.config,
         table: t,
         record: e
@@ -477,7 +461,7 @@ class Y {
   }
   create({ table: t, record: e }) {
     return this.operations.push(
-      new G({
+      new B({
         config: this.config,
         table: t,
         record: e
@@ -486,7 +470,7 @@ class Y {
   }
   delete({ table: t, id: e }) {
     return this.operations.push(
-      new J({
+      new V({
         config: this.config,
         table: t,
         id: e
@@ -497,11 +481,11 @@ class Y {
     return this.callback(this.operations);
   }
 }
-const T = () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (r) => {
+const b = () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (r) => {
   const t = Math.random() * 16 | 0;
   return (r == "x" ? t : t & 3 | 8).toString(16);
 });
-class K {
+class J {
   config;
   logger;
   request;
@@ -643,8 +627,8 @@ class K {
   //     ];
   //
   batch() {
-    return new Y(this.config, async (t) => {
-      const e = `batch_${T()}`, s = `changeset_${T()}`, i = `--${e}\r
+    return new G(this.config, async (t) => {
+      const e = `batch_${b()}`, s = `changeset_${b()}`, i = `--${e}\r
 Content-Type: multipart/mixed; boundary=${s}\r
 \r
 ` + t.map(
@@ -739,25 +723,25 @@ Content-Type: multipart/mixed; boundary=${s}\r
     return this.logger.log(t);
   }
 }
-const Q = (r, t) => {
+const Y = (r, t) => {
   const e = Object.entries(t?.headers ?? {}).map(([s, i]) => [s.toLowerCase(), i]).sort(([s], [i]) => s < i ? -1 : s > i ? 1 : 0);
   return JSON.stringify([r, t?.responseType ?? null, e]);
-}, W = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
+}, K = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
   r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength)
 ) : Uint8Array.prototype.slice.call(r) : structuredClone(r);
-class Z {
+class Q {
   inner;
   inFlight = /* @__PURE__ */ new Map();
   constructor(t) {
     this.inner = t;
   }
   get(t, e) {
-    const s = Q(t, e), i = this.inFlight.get(s);
+    const s = Y(t, e), i = this.inFlight.get(s);
     if (i !== void 0)
       return i.then((a) => ({
         ...a,
         headers: { ...a.headers },
-        data: W(a.data)
+        data: K(a.data)
       }));
     const n = this.inner.get(t, e);
     this.inFlight.set(s, n);
@@ -774,19 +758,19 @@ class Z {
     this.inFlight.clear();
   }
 }
-const tt = /* @__PURE__ */ new Set([500, 502, 503, 504]), et = /* @__PURE__ */ new Set([500, 503]), rt = ({ status: r, contentType: t }) => r !== void 0 && et.has(r) && (!t || t.includes("text/html")), A = (r) => h(r) && !R(r) && (r.failure === "not-connected" || r.failure === "response" && rt(r)), st = (r) => R(r) || A(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && tt.has(r.status)), it = 250, nt = 3e4;
-function q(r) {
+const W = /* @__PURE__ */ new Set([500, 502, 503, 504]), Z = /* @__PURE__ */ new Set([500, 503]), tt = ({ status: r, contentType: t }) => r !== void 0 && Z.has(r) && (!t || t.includes("text/html")), F = (r) => h(r) && !O(r) && (r.failure === "not-connected" || r.failure === "response" && tt(r)), et = (r) => O(r) || F(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && W.has(r.status)), rt = 250, st = 3e4;
+function A(r) {
   if (typeof r != "number" || !Number.isInteger(r) || r < 0)
     throw new RangeError("retries must be a non-negative integer");
 }
-const ot = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, at = (r) => new Promise((t) => setTimeout(t, r));
-class ct {
+const it = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, nt = (r) => new Promise((t) => setTimeout(t, r));
+class ot {
   inner;
   retries;
   baseDelay;
   logger;
-  constructor(t, { retries: e, baseDelay: s = it, logger: i }) {
-    if (q(e), !ot(s))
+  constructor(t, { retries: e, baseDelay: s = rt, logger: i }) {
+    if (A(e), !it(s))
       throw new RangeError("baseDelay must be a non-negative number");
     this.inner = t, this.retries = e, this.baseDelay = s, this.logger = i;
   }
@@ -794,7 +778,7 @@ class ct {
     return this.attempt(
       "GET",
       t,
-      st,
+      et,
       () => this.inner.get(t, e)
     );
   }
@@ -802,7 +786,7 @@ class ct {
     return this.attempt(
       "POST",
       t,
-      A,
+      F,
       () => this.inner.post(t, e, s)
     );
   }
@@ -815,23 +799,23 @@ class ct {
         const a = this.delayFor(n);
         this.logger?.log(
           `[FileMaker] Retrying ${t} ${e} in ${a} ms (retry ${n + 1} of ${this.retries}): ${o instanceof Error ? o.message : String(o)}`
-        ), await at(a);
+        ), await nt(a);
       }
   }
   // The wait before the retry that follows `retried` earlier retries.
   delayFor(t) {
     const e = this.baseDelay * 2 ** t;
-    return Math.min(nt, Math.round(e + Math.random() * e));
+    return Math.min(st, Math.round(e + Math.random() * e));
   }
 }
-class ut {
+class at {
   value;
   next;
   constructor(t) {
     this.value = t;
   }
 }
-class ht {
+class ct {
   #t;
   #e;
   #r;
@@ -839,7 +823,7 @@ class ht {
     this.clear();
   }
   enqueue(t) {
-    const e = new ut(t);
+    const e = new at(t);
     this.#t ? (this.#e.next = e, this.#e = e) : (this.#t = e, this.#e = e), this.#r++;
   }
   dequeue() {
@@ -867,11 +851,11 @@ class ht {
       yield this.dequeue();
   }
 }
-function lt(r) {
+function ut(r) {
   let t = !1;
-  if (typeof r == "object" && ({ concurrency: r, rejectOnClear: t = !1 } = r), E(r), typeof t != "boolean")
+  if (typeof r == "object" && ({ concurrency: r, rejectOnClear: t = !1 } = r), T(r), typeof t != "boolean")
     throw new TypeError("Expected `rejectOnClear` to be a boolean");
-  const e = new ht();
+  const e = new ct();
   let s = 0;
   const i = () => {
     s < r && e.size > 0 && (s++, e.dequeue().run());
@@ -914,7 +898,7 @@ function lt(r) {
     concurrency: {
       get: () => r,
       set(u) {
-        E(u), r = u, queueMicrotask(() => {
+        T(u), r = u, queueMicrotask(() => {
           for (; s < r && e.size > 0; )
             i();
         });
@@ -939,25 +923,25 @@ function lt(r) {
     }
   }), c;
 }
-function E(r) {
+function T(r) {
   if (!((Number.isInteger(r) || r === Number.POSITIVE_INFINITY) && r > 0))
     throw new TypeError("Expected `concurrency` to be a number from 1 and up");
 }
-const dt = (r) => r === 1 / 0 || typeof r == "number" && Number.isInteger(r) && r > 0;
-class ft {
+const ht = (r) => r === 1 / 0 || typeof r == "number" && Number.isInteger(r) && r > 0;
+class lt {
   limit;
   constructor(t) {
-    if (!dt(t))
+    if (!ht(t))
       throw new RangeError(
         "concurrency must be a positive integer or Infinity"
       );
-    this.limit = lt(t);
+    this.limit = ut(t);
   }
   run(t) {
     return this.limit(t);
   }
 }
-class pt {
+class dt {
   inner;
   limit;
   constructor(t, e) {
@@ -970,25 +954,25 @@ class pt {
     return this.limit.run(() => this.inner.post(t, e, s));
   }
 }
-class gt {
+class ft {
   log(t) {
     console.dir(t, { depth: null });
   }
 }
-class Ft {
+class Ct {
   log() {
   }
 }
-const yt = (r) => r !== void 0 && r !== 0 && r !== 1 / 0, v = 2147483647, wt = (r) => {
+const pt = (r) => r !== void 0 && r !== 0 && r !== 1 / 0, E = 2147483647, gt = (r) => {
   if (!(r === void 0 || r === 0 || r === 1 / 0)) {
-    if (typeof r == "number" && r > 0 && r <= v)
+    if (typeof r == "number" && r > 0 && r <= E)
       return r;
     throw new RangeError(
-      `timeout must be a positive number up to ${v}, 0 or Infinity`
+      `timeout must be a positive number up to ${E}, 0 or Infinity`
     );
   }
 };
-class At {
+class It {
   server;
   database;
   agent;
@@ -1007,7 +991,7 @@ class At {
     timeout: a,
     retries: c = 1
   }) {
-    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new gt(), this.dedupe = n, this.concurrencyLimit = yt(o) ? new ft(o) : void 0, this.timeout = wt(a), q(c), this.retries = c;
+    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new ft(), this.dedupe = n, this.concurrencyLimit = pt(o) ? new lt(o) : void 0, this.timeout = gt(a), A(c), this.retries = c;
   }
   /**
    * Creates a FileMaker instance configured with basic authentication.
@@ -1020,7 +1004,7 @@ class At {
     username: t,
     password: e
   }) {
-    const s = new B({ username: t, password: e });
+    const s = new _({ username: t, password: e });
     return this.buildFileMaker(this.transport(s));
   }
   /**
@@ -1034,7 +1018,7 @@ class At {
     requestId: t,
     identifier: e
   }) {
-    const s = new X({
+    const s = new H({
       requestId: t,
       identifier: e
     });
@@ -1046,13 +1030,13 @@ class At {
   // while it waits to retry and callers sharing a deduplicated read share its
   // retries.
   transport(t) {
-    return new ct(
-      new F(t, this.agent, this.timeout),
+    return new ot(
+      new I(t, this.agent, this.timeout),
       { retries: this.retries, logger: this.logger }
     );
   }
   buildFileMaker(t) {
-    return new K({
+    return new J({
       server: this.server,
       database: this.database,
       logger: this.logger,
@@ -1063,7 +1047,7 @@ class At {
   // dedupe, so callers sharing a deduplicated read do not take a slot.
   decorate(t) {
     let e = t;
-    return this.concurrencyLimit !== void 0 && (e = new pt(e, this.concurrencyLimit)), this.dedupe && (e = new Z(e)), e;
+    return this.concurrencyLimit !== void 0 && (e = new dt(e, this.concurrencyLimit)), this.dedupe && (e = new Q(e)), e;
   }
   /**
    * Initiates the OAuth authentication flow by generating the OAuth URL.
@@ -1119,10 +1103,10 @@ class At {
     return `https://${this.server}/fmi/odata/v4/${this.database}/${t}`;
   }
 }
-const M = (r) => {
+const q = (r) => {
   if (typeof r != "string") throw new TypeError("Invalid OData string");
   return `'${r.replaceAll("'", "''")}'`;
-}, mt = /^[+-]?(?:\d+|\d+\.\d+|\.\d+)$/, $t = (r) => {
+}, yt = /^[+-]?(?:\d+|\d+\.\d+|\.\d+)$/, wt = (r) => {
   if (typeof r == "number") {
     if (!Number.isFinite(r)) throw new TypeError("Invalid OData number");
     return String(r);
@@ -1130,56 +1114,56 @@ const M = (r) => {
   if (typeof r != "string")
     throw new TypeError("Invalid OData number");
   const t = r.trim();
-  if (!mt.test(t))
+  if (!yt.test(t))
     throw new TypeError("Invalid OData number");
   const e = Number(t);
   if (!Number.isFinite(e)) throw new TypeError("Invalid OData number");
   return String(e);
-}, bt = /^[+-]?\d+$/, Tt = (r) => {
+}, $t = /^[+-]?\d+$/, mt = (r) => {
   if (typeof r != "number" && typeof r != "string")
     throw new TypeError("Invalid OData integer");
   const t = typeof r == "number" ? String(r) : r.trim();
-  if (!bt.test(t))
+  if (!$t.test(t))
     throw new TypeError("Invalid OData integer");
   return t;
-}, Et = (r) => {
+}, bt = (r) => {
   if (typeof r != "boolean") throw new TypeError("Invalid OData boolean");
   return r ? "true" : "false";
-}, vt = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, Ot = (r) => {
+}, Tt = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, Et = (r) => {
   if (typeof r != "string") throw new TypeError("Invalid OData UUID");
-  if (!vt.test(r)) throw new TypeError("Invalid OData UUID");
-  return M(r);
-}, Rt = /^[A-Za-z0-9 _-]+$/, xt = (r) => {
+  if (!Tt.test(r)) throw new TypeError("Invalid OData UUID");
+  return q(r);
+}, vt = /^[A-Za-z0-9 _-]+$/, Ot = (r) => {
   if (typeof r != "string")
     throw new TypeError("Invalid OData identifier");
-  if (!Rt.test(r))
+  if (!vt.test(r))
     throw new TypeError("Invalid OData identifier");
   return `"${r}"`;
-}, qt = {
-  string: M,
-  number: $t,
-  integer: Tt,
-  boolean: Et,
-  uuid: Ot,
-  identifier: xt
+}, Ft = {
+  string: q,
+  number: wt,
+  integer: mt,
+  boolean: bt,
+  uuid: Et,
+  identifier: Ot
 };
 export {
-  ft as ConcurrencyLimit,
-  pt as ConcurrencyLimitRequest,
-  Z as DedupeRequest,
-  K as FileMaker,
-  It as FileMakerAuthenticator,
-  B as FileMakerBasicCredentials,
-  At as FileMakerClient,
-  X as FileMakerOAuthCredentials,
-  Ct as FileMakerRawCredentials,
-  gt as Logger,
+  lt as ConcurrencyLimit,
+  dt as ConcurrencyLimitRequest,
+  Q as DedupeRequest,
+  J as FileMaker,
+  xt as FileMakerAuthenticator,
+  _ as FileMakerBasicCredentials,
+  It as FileMakerClient,
+  H as FileMakerOAuthCredentials,
+  Rt as FileMakerRawCredentials,
+  ft as Logger,
   w as NullFileMakerCredentials,
-  Ft as NullLogger,
+  Ct as NullLogger,
   g as RequestError,
-  O as RequestTimeoutError,
-  ct as RetryRequest,
+  v as RequestTimeoutError,
+  ot as RetryRequest,
   h as isRequestError,
-  R as isRequestTimeoutError,
-  qt as odata
+  O as isRequestTimeoutError,
+  Ft as odata
 };

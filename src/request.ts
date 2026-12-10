@@ -68,7 +68,7 @@ export const isRequestTimeoutError = (
 ): error is RequestTimeoutError => error instanceof RequestTimeoutError;
 
 // Response headers, with lowercase names.
-export type IResponseHeaders = Record<string, string>;
+export type IResponseHeaders = Record<string, string | undefined>;
 
 export interface IResponse<T> {
   data: T;
@@ -83,33 +83,6 @@ export interface IRequest {
     options?: RequestOptions,
   ): Promise<IResponse<T>>;
 }
-
-type PlainObject = Record<string, unknown>;
-
-const isPlainObject = (val: unknown): val is PlainObject =>
-  typeof val === "object" &&
-  val !== null &&
-  !Array.isArray(val) &&
-  Object.getPrototypeOf(val) === Object.prototype;
-
-// Recursively merges plain-object properties, mirroring lodash.merge behaviour:
-// source wins on scalar/array conflicts; undefined source values are skipped.
-export const mergeDeep = (
-  target: PlainObject,
-  source: PlainObject,
-): PlainObject => {
-  const result: PlainObject = { ...target };
-  for (const key of Object.keys(source)) {
-    const srcVal = source[key];
-    if (srcVal === undefined) continue;
-    const tgtVal = result[key];
-    result[key] =
-      isPlainObject(tgtVal) && isPlainObject(srcVal)
-        ? mergeDeep(tgtVal, srcVal)
-        : srcVal;
-  }
-  return result;
-};
 
 // Errors raised before a connection was made. Node's fetch (undici) puts the
 // code on `error.cause`.
@@ -157,22 +130,22 @@ const failureOf = (error: unknown): RequestFailure => {
   if (code !== undefined)
     return NOT_CONNECTED_CODES.has(code) ? "not-connected" : "interrupted";
   // fetch rejects with a TypeError for network failures. Browsers report
-  // every one of them that way, with no code, so we cannot tell whether the
-  // request was sent. An aborted request is a DOMException, so it is "other".
-  if (error instanceof TypeError) return "interrupted";
+  // every one of them that way, with no cause, so we cannot tell whether the
+  // request was sent. Node's fetch gives a cause; one with no known code is
+  // not a network failure (such as a `dispatcher` that is not an undici
+  // dispatcher), so it is "other". An aborted request is a DOMException, so it
+  // is "other" too.
+  if (error instanceof TypeError && error.cause === undefined)
+    return "interrupted";
   return "other";
 };
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-const headersOf = (headers: Headers): IResponseHeaders => {
-  const result: IResponseHeaders = {};
-  headers.forEach((value, name) => {
-    result[name.toLowerCase()] = value;
-  });
-  return result;
-};
+// Headers yields lowercase names.
+const headersOf = (headers: Headers): IResponseHeaders =>
+  Object.fromEntries(headers);
 
 const decodeText = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -218,9 +191,9 @@ const concat = (chunks: Uint8Array[]) => {
 
 // Fails a request with RequestTimeoutError when no response data is received
 // for `ms` ms. fetch has no inactivity limit of its own, so we keep a timer
-// that aborts the request. It counts from the moment the request is sent
-// (upload time included) and restarts on every body chunk received. FileMaker
-// request bodies are small.
+// that aborts the request, which also errors the body stream. It counts from
+// the moment the request is sent (upload time included) and restarts on every
+// body chunk received. FileMaker request bodies are small.
 const watchInactivity = (ms: number) => {
   const controller = new AbortController();
   let timedOut = false;
@@ -234,41 +207,28 @@ const watchInactivity = (ms: number) => {
   };
   restart();
 
-  // Rejects when the timer fires. Real fetch also errors the body stream on
-  // abort, but a body we race against this cannot hang either way.
-  const aborted = new Promise<never>((_resolve, reject) =>
-    controller.signal.addEventListener("abort", () => reject(new Error()), {
-      once: true,
-    }),
-  );
-  aborted.catch(() => undefined);
-
   return {
     signal: controller.signal,
-    restart,
-    race: <T>(promise: Promise<T>) => Promise.race([promise, aborted]),
-    get timedOut() {
-      return timedOut;
-    },
+    onChunk: restart,
+    // Our timer aborting the request surfaces as some other error, which the
+    // timeout replaces.
+    error: (cause: unknown) => (timedOut ? new RequestTimeoutError(ms) : cause),
     stop: () => clearTimeout(timer),
   };
 };
 
-type Watch = ReturnType<typeof watchInactivity>;
-
-// Reads the body chunk by chunk, so each chunk can restart the timer. The
-// result owns its whole ArrayBuffer.
-const readBody = async (response: Response, watch?: Watch) => {
+// Reads the body chunk by chunk, calling `onChunk` after each. The result
+// owns its whole ArrayBuffer.
+const readBody = async (response: Response, onChunk?: () => void) => {
   if (!response.body) return new Uint8Array();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   try {
     for (;;) {
-      const read = reader.read();
-      const { done, value } = await (watch ? watch.race(read) : read);
+      const { done, value } = await reader.read();
       if (done) return concat(chunks);
       chunks.push(value);
-      watch?.restart();
+      onChunk?.();
     }
   } catch (error) {
     reader.cancel().catch(() => undefined);
@@ -290,23 +250,6 @@ const responseError = (response: Response, bytes?: Uint8Array) => {
     { status: response.status, contentType, failure: "response" },
   );
 };
-
-// Sets each of `source`'s headers on `target`, replacing any header of the
-// same name in another case.
-const setHeaders = (
-  target: Record<string, string>,
-  source: Record<string, string>,
-) => {
-  for (const [name, value] of Object.entries(source)) {
-    for (const key of Object.keys(target))
-      if (key.toLowerCase() === name.toLowerCase()) delete target[key];
-    target[name] = value;
-  }
-  return target;
-};
-
-const hasHeader = (headers: Record<string, string>, name: string) =>
-  Object.keys(headers).some((key) => key.toLowerCase() === name);
 
 // The Accept header axios sent by default. fetch would send `*/*`.
 const DEFAULT_ACCEPT = "application/json, text/plain, */*";
@@ -336,18 +279,19 @@ export class Request implements IRequest {
     options: RequestOptions | undefined,
     params: string | Record<string, unknown> | null,
   ) {
+    const headers = new Headers(options?.headers);
     // The credentials' headers win over the caller's.
-    const headers = setHeaders(
-      { ...options?.headers },
+    for (const [name, value] of Object.entries(
       this.credentials.authorizationHeaders,
-    );
-    if (!hasHeader(headers, "accept")) headers.Accept = DEFAULT_ACCEPT;
+    ))
+      headers.set(name, value);
+    if (!headers.has("accept")) headers.set("accept", DEFAULT_ACCEPT);
     const init: RequestInit & { dispatcher?: unknown } = { method, headers };
     if (typeof params === "string") init.body = params;
     else if (params !== null) {
       init.body = JSON.stringify(params);
-      if (!hasHeader(headers, "content-type"))
-        headers["Content-Type"] = "application/json";
+      if (!headers.has("content-type"))
+        headers.set("content-type", "application/json");
     }
     if (this.agent !== undefined) init.dispatcher = this.agent;
     return init;
@@ -358,33 +302,33 @@ export class Request implements IRequest {
     init: RequestInit,
     responseType: ResponseType | undefined,
   ): Promise<IResponse<T>> {
-    const watch =
-      this.timeout === undefined ? undefined : watchInactivity(this.timeout);
+    if (this.timeout === undefined)
+      return this.exchange<T>(url, init, responseType);
+    const watch = watchInactivity(this.timeout);
     try {
-      return await this.fetch<T>(
+      return await this.exchange<T>(
         url,
-        watch ? { ...init, signal: watch.signal } : init,
+        { ...init, signal: watch.signal },
         responseType,
-        watch,
+        watch.onChunk,
       );
     } catch (error) {
-      // Our timer aborting the request surfaces as some other error.
-      if (watch?.timedOut) throw new RequestTimeoutError(this.timeout!);
-      throw error;
+      throw watch.error(error);
     } finally {
-      watch?.stop();
+      watch.stop();
     }
   }
 
-  private async fetch<T>(
+  // Fetches the response and reads its body, rejecting with a RequestError.
+  private async exchange<T>(
     url: string,
     init: RequestInit,
     responseType: ResponseType | undefined,
-    watch: Watch | undefined,
+    onChunk?: () => void,
   ): Promise<IResponse<T>> {
     let response: Response;
     try {
-      response = await globalThis.fetch(url, init);
+      response = await fetch(url, init);
     } catch (error) {
       throw new RequestError(messageOf(error), undefined, {
         failure: failureOf(error),
@@ -393,7 +337,7 @@ export class Request implements IRequest {
 
     let bytes: Uint8Array;
     try {
-      bytes = await readBody(response, watch);
+      bytes = await readBody(response, onChunk);
     } catch (error) {
       // The connection dropped while the body was arriving (undici reports
       // "terminated"). For an error status the status is what matters.

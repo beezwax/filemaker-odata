@@ -36,7 +36,7 @@ export declare class FileMakerAuthenticator {
     getTokenUsingOAuth({ requestId, identifier, }: {
         requestId: string;
         identifier: string;
-    }): Promise<string>;
+    }): Promise<string | undefined>;
     /**
      * Uses the given credentials to return an authentication token which can be
     /* used for subsequent requests.

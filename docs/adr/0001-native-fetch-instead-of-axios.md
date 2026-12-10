@@ -4,5 +4,5 @@ The library makes HTTP requests with the global `fetch` and has no runtime depen
 
 ## Consequences
 
-- Anyone who passes an `https.Agent` as `agent` gets no error. The option has no effect, so the README documents the change.
+- Anyone who passes an `https.Agent` as `agent` gets no error from the constructor. Every request then fails with a `RequestError` (`fetch failed`, `failure: "other"`, so it is not retried), and the README tells users to pass an undici `Agent`.
 - `fetch` does not reject non-2xx responses and hides error codes in `error.cause`, so `Request` rebuilds `RequestError` and its `failure` classification itself.
