@@ -412,5 +412,7 @@ const fm = new FileMaker({
 - Response headers are a plain object with lowercase keys.
 - `getValue` is now typed `Uint8Array | ArrayBuffer`, not `string`. The value
   itself is unchanged.
+- `FileMakerAuthenticator` is removed. It used the FileMaker Data API, which
+  this library does not use. Use `FileMakerClient` for authentication.
 - Error messages now come from `fetch`, for example `fetch failed`. Do not match
   on the message. Use `RequestError.failure`.
