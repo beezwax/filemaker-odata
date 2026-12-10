@@ -1,20 +1,20 @@
-import axios, {
-  AxiosError,
-  AxiosHeaders,
-  isAxiosError,
-  type AxiosRequestConfig,
-  type ResponseType,
-  type AxiosResponse,
-  type RawAxiosHeaders,
-} from "axios";
 import type { FileMakerCredentials } from "./credentials";
 
-// This `IRequest` implementation uses types from axios. If we ever need
-// another implementation (unlikely, but for example, using fetch instead) we
-// would need to re-define some types (eg: `ResponseType` and
-// `IResponseHeaders`) and make them compatible.
-//
-// For now we keep it simple by simply aliasing the types.
+export type ResponseType = "json" | "text" | "arraybuffer";
+
+// `fetch` takes the agent as an undici dispatcher, so it needs a `dispatch`
+// method. An `https.Agent` has none and would make every request fail.
+export function assertValidAgent(agent: unknown): void {
+  if (agent === undefined) return;
+  if (
+    typeof agent !== "object" ||
+    agent === null ||
+    typeof (agent as { dispatch?: unknown }).dispatch !== "function"
+  )
+    throw new TypeError(
+      "agent must be an undici Agent (an object with a dispatch method). An https.Agent does not work with fetch.",
+    );
+}
 
 export interface RequestOptions {
   headers?: Record<string, string>;
@@ -81,7 +81,8 @@ export const isRequestTimeoutError = (
   error: unknown,
 ): error is RequestTimeoutError => error instanceof RequestTimeoutError;
 
-export type IResponseHeaders = AxiosResponse["headers"];
+// Response headers, with lowercase names.
+export type IResponseHeaders = Record<string, string | undefined>;
 
 export interface IResponse<T> {
   data: T;
@@ -97,101 +98,121 @@ export interface IRequest {
   ): Promise<IResponse<T>>;
 }
 
-type PlainObject = Record<string, unknown>;
-
-const isPlainObject = (val: unknown): val is PlainObject =>
-  typeof val === "object" &&
-  val !== null &&
-  !Array.isArray(val) &&
-  Object.getPrototypeOf(val) === Object.prototype;
-
-// Recursively merges plain-object properties, mirroring lodash.merge behaviour:
-// source wins on scalar/array conflicts; undefined source values are skipped.
-export const mergeDeep = (target: PlainObject, source: PlainObject): PlainObject => {
-  const result: PlainObject = { ...target };
-  for (const key of Object.keys(source)) {
-    const srcVal = source[key];
-    if (srcVal === undefined) continue;
-    const tgtVal = result[key];
-    result[key] =
-      isPlainObject(tgtVal) && isPlainObject(srcVal)
-        ? mergeDeep(tgtVal, srcVal)
-        : srcVal;
-  }
-  return result;
-};
-
-type ExtraConfig = Pick<AxiosRequestConfig, "signal" | "onDownloadProgress">;
-
-// Reads the Content-Type, in any case, from either an AxiosHeaders instance or
-// a plain headers object.
-const contentTypeOf = (headers: IResponseHeaders): string | undefined => {
-  const value = AxiosHeaders.from(headers as RawAxiosHeaders).get(
-    "content-type",
-  );
-  return value ? String(value).toLowerCase() : undefined;
-};
-
-// Errors raised before a connection was made.
+// Errors raised before a connection was made. Node's fetch (undici) puts the
+// code on `error.cause`.
 const NOT_CONNECTED_CODES = new Set([
   "ECONNREFUSED",
   "ENOTFOUND",
   "EAI_AGAIN",
   "EHOSTUNREACH",
   "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "EADDRNOTAVAIL",
+  "ENETDOWN",
+  "EHOSTDOWN",
 ]);
 
-// Connections that failed once the request may have been sent. In browsers
-// every network failure is "ERR_NETWORK".
+// Connections that failed once the request may have been sent.
 const INTERRUPTED_CODES = new Set([
   "ECONNRESET",
   "ECONNABORTED",
   "ETIMEDOUT",
   "EPIPE",
-  "ERR_NETWORK",
+  "UND_ERR_SOCKET",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "ENETRESET",
+  "ENOBUFS",
 ]);
 
-const failureOf = (error: AxiosError): RequestFailure => {
-  const { code, response } = error;
-  if (!response && code !== undefined && NOT_CONNECTED_CODES.has(code))
-    return "not-connected";
-  if (code !== undefined && INTERRUPTED_CODES.has(code)) return "interrupted";
-  // Axios reports a body that stopped arriving ("stream has been aborted") as
-  // ERR_BAD_RESPONSE with the 2xx response it was reading. Error statuses get
-  // that code too, and so do rejected 3xx responses, hence the 2xx check. A
-  // body over maxContentLength comes with no response, so it is "other".
-  if (
-    code === AxiosError.ERR_BAD_RESPONSE &&
-    response &&
-    response.status >= 200 &&
-    response.status < 300
-  )
-    return "interrupted";
-  return response ? "response" : "other";
+// The first known error code in the error or its chain of causes.
+const knownCodeOf = (error: unknown): string | undefined => {
+  const seen = new Set<unknown>();
+  let current = error;
+  while (typeof current === "object" && current !== null) {
+    if (seen.has(current)) return undefined;
+    seen.add(current);
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    if (
+      typeof code === "string" &&
+      (NOT_CONNECTED_CODES.has(code) || INTERRUPTED_CODES.has(code))
+    )
+      return code;
+    current = cause;
+  }
+  return undefined;
 };
 
-const toRequestError = (error: unknown): RequestError => {
-  const message = error instanceof Error ? error.message : String(error);
-  if (!isAxiosError(error)) return new RequestError(message);
+// Classifies an error fetch rejected with, before any response arrived.
+const failureOf = (error: unknown): RequestFailure => {
+  const code = knownCodeOf(error);
+  if (code !== undefined)
+    return NOT_CONNECTED_CODES.has(code) ? "not-connected" : "interrupted";
+  // fetch rejects with a TypeError for network failures. Browsers report
+  // every one of them that way, with no cause, so we cannot tell whether the
+  // request was sent. Node's fetch gives a cause; one with no known code is
+  // not a network failure (such as a `dispatcher` that is not an undici
+  // dispatcher), so it is "other". An aborted request is a DOMException, so it
+  // is "other" too.
+  if (error instanceof TypeError && error.cause === undefined)
+    return "interrupted";
+  return "other";
+};
 
-  const { response } = error;
-  return new RequestError(message, response?.data, {
-    status: response?.status,
-    contentType: response ? contentTypeOf(response.headers) : undefined,
-    failure: failureOf(error),
-  });
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+// Headers yields lowercase names.
+const headersOf = (headers: Headers): IResponseHeaders =>
+  Object.fromEntries(headers);
+
+const decodeText = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+// Parses JSON, keeping the raw text when it is empty or does not parse.
+const parseJson = (text: string): unknown => {
+  if (text === "") return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
+// Just enough of Node's Buffer. The package has no Node types.
+interface NodeBuffer {
+  from(buffer: ArrayBufferLike, byteOffset: number, length: number): Uint8Array;
+}
+
+// Like axios: a Node Buffer in Node, an ArrayBuffer in browsers. `bytes` is
+// the exact size of the body (see `concat`), so neither copies it.
+const binary = (bytes: Uint8Array) => {
+  const { Buffer } = globalThis as { Buffer?: NodeBuffer };
+  return Buffer
+    ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : bytes.buffer;
+};
+
+const decode = (bytes: Uint8Array, responseType: ResponseType = "json") => {
+  if (responseType === "arraybuffer") return binary(bytes);
+  const text = decodeText(bytes);
+  return responseType === "text" ? text : parseJson(text);
+};
+
+const concat = (chunks: Uint8Array[]) => {
+  const bytes = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 };
 
 // Fails a request with RequestTimeoutError when no response data is received
-// for `ms` ms. We use our own timer instead of axios's `timeout`: in Node
-// axios's timer stops once response headers arrive, and in browsers it is a
-// total limit. The timer counts from the start of the request (upload time
-// included) and restarts each time response data arrives, so it is an
-// inactivity limit everywhere. We do not use `onUploadProgress`: it makes the
-// axios fetch adapter stream request bodies (which needs HTTP/2 in Chrome) and
-// forces CORS preflights with XHR. FileMaker request bodies are small. Axios
-// throttles progress events to about 3 per second, so the limit is
-// approximate by up to ~1/3 s.
+// for `ms` ms. fetch has no inactivity limit of its own, so we keep a timer
+// that aborts the request, which also errors the body stream. It counts from
+// the moment the request is sent (upload time included) and restarts on every
+// body chunk received. FileMaker request bodies are small.
 const watchInactivity = (ms: number) => {
   const controller = new AbortController();
   let timedOut = false;
@@ -206,24 +227,62 @@ const watchInactivity = (ms: number) => {
   restart();
 
   return {
-    config: {
-      signal: controller.signal,
-      onDownloadProgress: restart,
-    } satisfies ExtraConfig,
-    error: (cause: unknown): RequestError =>
-      timedOut ? new RequestTimeoutError(ms) : toRequestError(cause),
+    signal: controller.signal,
+    onChunk: restart,
+    // Our timer aborting the request surfaces as some other error, which the
+    // timeout replaces.
+    error: (cause: unknown) => (timedOut ? new RequestTimeoutError(ms) : cause),
     stop: () => clearTimeout(timer),
   };
 };
 
+// Reads the body chunk by chunk, calling `onChunk` after each. The result
+// owns its whole ArrayBuffer.
+const readBody = async (response: Response, onChunk?: () => void) => {
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return concat(chunks);
+      chunks.push(value);
+      onChunk?.();
+    }
+  } catch (error) {
+    reader.cancel().catch(() => undefined);
+    throw error;
+  }
+};
+
+// The error for a non-2xx response. Only the Content-Type header is kept.
+const responseError = (response: Response, bytes?: Uint8Array) => {
+  const contentType = response.headers.get("content-type")?.toLowerCase();
+  let data: unknown;
+  if (bytes) {
+    const text = decodeText(bytes);
+    data = contentType?.includes("json") ? parseJson(text) : text;
+  }
+  return new RequestError(
+    `Request failed with status code ${response.status}`,
+    data,
+    { status: response.status, contentType, failure: "response" },
+  );
+};
+
+// The Accept header axios sent by default. fetch would send `*/*`.
+const DEFAULT_ACCEPT = "application/json, text/plain, */*";
+
 /**
- * An IRequest implementation using Axios
+ * An IRequest implementation using the global `fetch`
  */
 export class Request implements IRequest {
   private credentials: FileMakerCredentials;
   private agent?: unknown;
   private timeout?: number;
 
+  // `agent` is an undici dispatcher (Node only), passed to fetch as
+  // `dispatcher`.
   constructor(
     credentials: FileMakerCredentials,
     agent?: unknown,
@@ -234,34 +293,92 @@ export class Request implements IRequest {
     this.timeout = timeout;
   }
 
-  private config(
+  private init(
+    method: "GET" | "POST",
     options: RequestOptions | undefined,
-    extra: ExtraConfig,
-  ): PlainObject {
-    return mergeDeep({ ...options } as PlainObject, {
-      httpsAgent: this.agent,
-      headers: this.credentials.authorizationHeaders,
-      ...extra,
-    });
+    params: string | Record<string, unknown> | null,
+  ) {
+    const headers = new Headers(options?.headers);
+    // The credentials' headers win over the caller's.
+    for (const [name, value] of Object.entries(
+      this.credentials.authorizationHeaders,
+    ))
+      headers.set(name, value);
+    if (!headers.has("accept")) headers.set("accept", DEFAULT_ACCEPT);
+    const init: RequestInit & { dispatcher?: unknown } = { method, headers };
+    if (typeof params === "string") init.body = params;
+    else if (params !== null) {
+      init.body = JSON.stringify(params);
+      if (!headers.has("content-type"))
+        headers.set("content-type", "application/json");
+    }
+    if (this.agent !== undefined) init.dispatcher = this.agent;
+    return init;
   }
 
   private async send<T>(
-    options: RequestOptions | undefined,
-    call: (config: PlainObject) => Promise<AxiosResponse<T>>,
-  ): Promise<AxiosResponse<T>> {
-    const watch =
-      this.timeout === undefined ? undefined : watchInactivity(this.timeout);
+    url: string,
+    init: RequestInit,
+    responseType: ResponseType | undefined,
+  ): Promise<IResponse<T>> {
+    if (this.timeout === undefined)
+      return this.exchange<T>(url, init, responseType);
+    const watch = watchInactivity(this.timeout);
     try {
-      return await call(this.config(options, watch?.config ?? {}));
+      return await this.exchange<T>(
+        url,
+        { ...init, signal: watch.signal },
+        responseType,
+        watch.onChunk,
+      );
     } catch (error) {
-      throw watch ? watch.error(error) : toRequestError(error);
+      throw watch.error(error);
     } finally {
-      watch?.stop();
+      watch.stop();
     }
   }
 
+  // Fetches the response and reads its body, rejecting with a RequestError.
+  private async exchange<T>(
+    url: string,
+    init: RequestInit,
+    responseType: ResponseType | undefined,
+    onChunk?: () => void,
+  ): Promise<IResponse<T>> {
+    let response: Response;
+    try {
+      response = await fetch(url, init);
+    } catch (error) {
+      throw new RequestError(messageOf(error), undefined, {
+        failure: failureOf(error),
+      });
+    }
+
+    let bytes: Uint8Array;
+    try {
+      bytes = await readBody(response, onChunk);
+    } catch (error) {
+      // The connection dropped while the body was arriving (undici reports
+      // "terminated"). For an error status the status is what matters.
+      if (!response.ok) throw responseError(response);
+      throw new RequestError(messageOf(error), undefined, {
+        failure: "interrupted",
+      });
+    }
+
+    if (!response.ok) throw responseError(response, bytes);
+    return {
+      data: decode(bytes, responseType) as T,
+      headers: headersOf(response.headers),
+    };
+  }
+
   async get<T>(url: string, options?: RequestOptions) {
-    return this.send(options, (config) => axios.get<T>(url, config));
+    return this.send<T>(
+      url,
+      this.init("GET", options, null),
+      options?.responseType,
+    );
   }
 
   async post<T>(
@@ -269,8 +386,10 @@ export class Request implements IRequest {
     params: string | Record<string, unknown> | null,
     options?: RequestOptions,
   ) {
-    return this.send(options, (config) =>
-      axios.post<T>(url, params, config),
+    return this.send<T>(
+      url,
+      this.init("POST", options, params),
+      options?.responseType,
     );
   }
 }

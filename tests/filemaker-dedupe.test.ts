@@ -1,4 +1,3 @@
-import axios from "axios";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   DedupeRequest,
@@ -6,7 +5,7 @@ import {
   FileMakerClient,
   NullLogger,
 } from "../src/index";
-import { MockRequest, NodeBuffer } from "./mocks";
+import { jsonResponse, MockRequest, NodeBuffer } from "./mocks";
 
 interface MockPersonRecord {
   ID: string;
@@ -227,8 +226,8 @@ describe("dedupe", () => {
 
     const concurrentGetRecords = async (fm: FileMaker) => {
       const get = vi
-        .spyOn(axios, "get")
-        .mockResolvedValue({ data: { value: [] }, headers: {} });
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () => jsonResponse({ value: [] }));
 
       await Promise.all([fm.getRecords("people"), fm.getRecords("people")]);
 
@@ -247,8 +246,8 @@ describe("dedupe", () => {
 
     test("never shares requests between FileMaker instances", async () => {
       const get = vi
-        .spyOn(axios, "get")
-        .mockResolvedValue({ data: { value: [] }, headers: {} });
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () => jsonResponse({ value: [] }));
 
       await Promise.all([
         build().getRecords("people"),

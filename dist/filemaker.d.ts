@@ -48,7 +48,7 @@ export declare class FileMaker {
     }>;
     countRecords<T>(table: string, options?: CountQueryOptions<T>): Promise<number>;
     getRecord<T>(table: string, id: string, options?: GetRecordQueryOptions<T>): Promise<T>;
-    getValue(table: string, id: string, field: string): Promise<string>;
+    getValue(table: string, id: string, field: string): Promise<Uint8Array | ArrayBuffer>;
     crossjoin<T>({ tables, options, }: {
         tables: string[];
         options: CrossJoinQueryOptions<T>;

@@ -1,5 +1,5 @@
 import { FileMaker } from "./filemaker";
-import { type IRequest, Request } from "./request";
+import { type IRequest, Request, assertValidAgent } from "./request";
 import { DedupeRequest } from "./dedupe-request";
 import { RetryRequest, assertValidRetries } from "./retry-request";
 import {
@@ -126,6 +126,7 @@ export class FileMakerClient {
       : undefined;
     this.timeout = normalizeTimeout(timeout);
     assertValidRetries(retries);
+    assertValidAgent(agent);
     this.retries = retries;
   }
 
@@ -168,7 +169,7 @@ export class FileMakerClient {
     return this.buildFileMaker(this.transport(credentials));
   }
 
-  // The per-attempt transport: the axios Request plus retries, also used by
+  // The per-attempt transport: the fetch Request plus retries, also used by
   // the unauthenticated getOAuthUrl and getAuthTypes. Retries sit inside
   // decorate()'s concurrency limit and dedupe, so a request keeps its slot
   // while it waits to retry and callers sharing a deduplicated read share its
@@ -229,9 +230,7 @@ export class FileMakerClient {
     });
 
     const redirectUrl = response.data as string;
-    const requestId =
-      (response.headers["x-fms-request-id"] as unknown as string | undefined) ??
-      "";
+    const requestId = response.headers["x-fms-request-id"] ?? "";
 
     if (requestId === undefined || requestId === "")
       throw new Error(

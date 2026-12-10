@@ -234,9 +234,13 @@ export class FileMaker {
     }
   }
 
-  async getValue(table: string, id: string, field: string) {
+  async getValue(
+    table: string,
+    id: string,
+    field: string,
+  ): Promise<Uint8Array | ArrayBuffer> {
     try {
-      const response = await this.request.get<string>(
+      const response = await this.request.get<Uint8Array | ArrayBuffer>(
         `${this.url(table)}('${encodeURIComponent(id)}')/${encodeURIComponent(field)}/$value`,
         {
           responseType: "arraybuffer",
