@@ -117,6 +117,45 @@ describe("ConcurrencyLimitRequest", () => {
       ]);
     });
 
+    it("hands a released slot to the longest-waiting call, not to a call made right after", async () => {
+      const { inner, request } = setup(1);
+
+      void request.get("/a");
+      void request.get("/b");
+      await flush();
+
+      inner.calls[0]!.resolve(respond(1));
+      // Let A settle so its slot is released, then call C before B resumes.
+      await Promise.resolve();
+      void request.get("/c");
+      await flush();
+
+      inner.calls[1]!.resolve(respond(2));
+      await flush();
+
+      expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b", "/c"]);
+    });
+
+    it("keeps the slot occupied after handing it over, so a new call waits for the handed-over one", async () => {
+      const { inner, request } = setup(1);
+
+      void request.get("/a");
+      void request.get("/b");
+      await flush();
+
+      inner.calls[0]!.resolve(respond(1));
+      await flush();
+      expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b"]);
+
+      void request.get("/c");
+      await flush();
+      expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b"]);
+
+      inner.calls[1]!.resolve(respond(2));
+      await flush();
+      expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b", "/c"]);
+    });
+
     it("starts every call at once with Infinity", async () => {
       const { inner, request } = setup(Infinity);
 
