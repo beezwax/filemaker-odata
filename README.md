@@ -1,7 +1,7 @@
 # FileMaker OData
 
 This is a TypeScript/JavaScript library to connect to FileMaker's OData API
-from Node and browsers.
+from Node and browsers. It needs Node 24 or later.
 
 # Usage
 
@@ -160,16 +160,20 @@ For setup instructions see the `oauth-handler` repository's README.
 ## Custom HTTPS agent
 
 Some FileMaker servers have self-signed certificates. If you trust such a
-server, pass a custom `Agent` to skip the certificate check:
+server, pass an [undici](https://undici.nodejs.org) `Agent` as `agent` to skip the
+certificate check. The client passes it to `fetch` as the `dispatcher`. This works
+in Node only. Browsers ignore it. An `https.Agent` does not work here and is silently
+ignored. `undici` is not a dependency of this package, so install it yourself
+(`npm i undici`).
 
 ```typescript
-import { Agent } from "https";
+import { Agent } from "undici";
 
 const client = new FileMakerClient({
   server: "demo.server.beezwax.net",
   database: "example",
   // Pass custom agent here
-  agent: new Agent({ rejectUnauthorized: false }),
+  agent: new Agent({ connect: { rejectUnauthorized: false } }),
 });
 ```
 
@@ -297,9 +301,8 @@ const fm = new FileMaker({
 
 `timeout` sets how long, in milliseconds, a `FileMakerClient` waits for response data.
 A request fails when no response data arrives for `timeout` ms. The timer starts when
-the request is sent and restarts each time data arrives, so a response that keeps sending
-data is not cut off. This works the same in Node and browsers. The library checks
-progress about three times per second, so use a timeout of at least one second.
+the request is sent and restarts on every chunk of response data received, so a response that keeps sending
+data is not cut off. This works the same in Node and browsers.
 
 The timer applies to every request the client makes, including each page that
 `getRecords` follows. Time spent waiting in the `concurrency` queue does not count.
@@ -416,6 +419,16 @@ response `status` and `contentType`. It also carries a `failure` kind (`RequestF
 
 The client decides retries from these fields, so an `IRequest` of your own wrapped in
 `RetryRequest` must set them on the errors it throws.
+
+# Upgrading to 1.0.0
+
+- `axios` is removed. The package has zero runtime dependencies.
+- Node 24 or later is required.
+- `agent` is now an undici `dispatcher`. An `https.Agent` is silently ignored. See
+  [Custom HTTPS agent](#custom-https-agent).
+- Response headers are a plain object with lowercase keys.
+- Network error messages now come from `fetch` (for example "fetch failed"). Do not
+  match on message text. Use `RequestError.failure` instead.
 
 # Development
 

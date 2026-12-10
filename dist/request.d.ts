@@ -1,5 +1,5 @@
-import { ResponseType, AxiosResponse } from 'axios';
 import { FileMakerCredentials } from './credentials';
+export type ResponseType = "json" | "text" | "arraybuffer";
 export interface RequestOptions {
     headers?: Record<string, string>;
     responseType?: ResponseType;
@@ -23,7 +23,7 @@ export declare class RequestTimeoutError extends RequestError {
 }
 export declare const isRequestError: (error: unknown) => error is RequestError;
 export declare const isRequestTimeoutError: (error: unknown) => error is RequestTimeoutError;
-export type IResponseHeaders = AxiosResponse["headers"];
+export type IResponseHeaders = Record<string, string>;
 export interface IResponse<T> {
     data: T;
     headers: IResponseHeaders;
@@ -35,16 +35,17 @@ export interface IRequest {
 type PlainObject = Record<string, unknown>;
 export declare const mergeDeep: (target: PlainObject, source: PlainObject) => PlainObject;
 /**
- * An IRequest implementation using Axios
+ * An IRequest implementation using the global `fetch`
  */
 export declare class Request implements IRequest {
     private credentials;
     private agent?;
     private timeout?;
     constructor(credentials: FileMakerCredentials, agent?: unknown, timeout?: number);
-    private config;
+    private init;
     private send;
-    get<T>(url: string, options?: RequestOptions): Promise<AxiosResponse<T, any, {}, any>>;
-    post<T>(url: string, params: string | Record<string, unknown> | null, options?: RequestOptions): Promise<AxiosResponse<T, any, {}, any>>;
+    private fetch;
+    get<T>(url: string, options?: RequestOptions): Promise<IResponse<T>>;
+    post<T>(url: string, params: string | Record<string, unknown> | null, options?: RequestOptions): Promise<IResponse<T>>;
 }
 export {};

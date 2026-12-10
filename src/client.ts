@@ -168,7 +168,7 @@ export class FileMakerClient {
     return this.buildFileMaker(this.transport(credentials));
   }
 
-  // The per-attempt transport: the axios Request plus retries, also used by
+  // The per-attempt transport: the fetch Request plus retries, also used by
   // the unauthenticated getOAuthUrl and getAuthTypes. Retries sit inside
   // decorate()'s concurrency limit and dedupe, so a request keeps its slot
   // while it waits to retry and callers sharing a deduplicated read share its
