@@ -185,7 +185,9 @@ describe("DedupeRequest", () => {
     describe("binary data", () => {
       const joinerData = async <T>(data: T) => {
         const { inner, request } = setup();
-        const originator = request.get<T>("/a", { responseType: "arraybuffer" });
+        const originator = request.get<T>("/a", {
+          responseType: "arraybuffer",
+        });
         const joiner = request.get<T>("/a", { responseType: "arraybuffer" });
         inner.calls[0]!.resolve(respond(data));
         return { original: (await originator).data, copy: (await joiner).data };

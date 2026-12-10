@@ -1,8 +1,4 @@
-import type {
-  IRequest,
-  IResponse,
-  RequestOptions,
-} from "./request";
+import type { IRequest, IResponse, RequestOptions } from "./request";
 
 const requestKey = (url: string, options?: RequestOptions) => {
   // Header names are case-insensitive, so `Accept` and `accept` share a key.

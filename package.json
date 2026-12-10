@@ -19,7 +19,12 @@
     "build": "tsc && vite build",
     "test": "vitest",
     "typecheck": "tsc --noEmit",
-    "colocate": "colocate"
+    "colocate": "colocate",
+    "lint": "eslint",
+    "format": "prettier src tests --write",
+    "format:check": "prettier src tests --check",
+    "hooks:install": "git config --local core.hooksPath .githooks",
+    "verify": "npm run format:check && npm run typecheck && npm run lint"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",

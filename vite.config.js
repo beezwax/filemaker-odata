@@ -12,18 +12,6 @@ export default defineConfig({
       name: "FileMaker OData",
       fileName: "filemaker-odata",
     },
-    rollupOptions: {
-      // make sure to externalize deps that shouldn't be bundled
-      // into your library
-      external: ['lodash'],
-      output: {
-        // Provide global variables to use in the UMD build
-        // for externalized deps
-        globals: {
-          lodash: '_',
-        },
-      },
-    },
   },
   plugins: [
     dts({
