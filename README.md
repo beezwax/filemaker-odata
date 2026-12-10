@@ -402,6 +402,21 @@ const fm = new FileMaker({
 
 `npm run colocate` runs [colocate](https://github.com/gosukiwi/colocate). It checks that each file sits next to the code that imports it, and that modules are imported through their entry file.
 
+## Upgrading to 1.2.0
+
+- The library now percent-encodes every query option value (`$filter`,
+  `$select`, `$orderby`, `$expand`, and the rest) when it builds the request
+  URL. This fixes a bug where `%27`, `&`, or `#` inside a value could change the
+  query, which let a user value escape `odata.string()`.
+- Breaking: if you already call `encodeURIComponent` on a `$filter` (or another
+  query value) yourself, remove it. The library now encodes it, so a pre-encoded
+  value is encoded twice and the server sees the literal text, for example
+  `%27`, instead of `'`.
+- Pass raw values. Use the `odata` helpers for user input, see
+  [Queries with user input](#queries-with-user-input).
+- No other change is needed. Plain filters such as `name eq 'Fede'` reach the
+  server as the same text.
+
 ## Upgrading to 1.0.0
 
 - The package no longer uses `axios`. It has no runtime dependencies.
