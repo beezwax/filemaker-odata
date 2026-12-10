@@ -164,7 +164,9 @@ server, pass an [undici](https://undici.nodejs.org) `Agent` as `agent` to skip t
 certificate check. The client passes it to `fetch` as the `dispatcher`. This works
 in Node only. Browsers ignore it. An `https.Agent` does not work here and is silently
 ignored. `undici` is not a dependency of this package, so install it yourself
-(`npm i undici`).
+(`npm i undici@7`). Use the same major version of `undici` that your Node.js
+bundles (`node -p process.versions.undici`). A different major, such as `undici@8`
+on Node 24, fails with `invalid onRequestStart method`.
 
 ```typescript
 import { Agent } from "undici";
