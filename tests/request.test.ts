@@ -115,12 +115,12 @@ describe("Request inactivity timeout", () => {
   test.each(["get", "post"] as const)(
     "%s: each body chunk restarts the deadline",
     async (method) => {
-      const { getResolvers, postResolvers } = pendingFetch();
+      const pending = pendingFetch();
       const state = track(send(method, 1000));
       const body = streamingResponse();
 
       await vi.advanceTimersByTimeAsync(400);
-      (method === "get" ? getResolvers : postResolvers)[0]!(body.response);
+      pending[method]()[0]!.resolve(body.response);
       await vi.advanceTimersByTimeAsync(500);
       body.push("{");
 
@@ -133,13 +133,13 @@ describe("Request inactivity timeout", () => {
   );
 
   test("returns a body that finishes streaming before the deadline", async () => {
-    const { getResolvers } = pendingFetch();
+    const { get } = pendingFetch();
     const state = track(send("get", 1000));
     const body = streamingResponse({
       headers: { "Content-Type": "application/json" },
     });
 
-    getResolvers[0]!(body.response);
+    get()[0]!.resolve(body.response);
     await vi.advanceTimersByTimeAsync(900);
     body.push('{"a":');
     await vi.advanceTimersByTimeAsync(900);
@@ -157,13 +157,11 @@ describe("Request inactivity timeout", () => {
   test.each(["get", "post"] as const)(
     "%s returns a response that arrives before the deadline and clears its timer",
     async (method) => {
-      const { getResolvers, postResolvers } = pendingFetch();
+      const pending = pendingFetch();
       const state = track(send(method, 1000));
 
       await vi.advanceTimersByTimeAsync(500);
-      (method === "get" ? getResolvers : postResolvers)[0]!(
-        jsonResponse({ ok: 1 }),
-      );
+      pending[method]()[0]!.resolve(jsonResponse({ ok: 1 }));
       await vi.advanceTimersByTimeAsync(0);
 
       expect(state.value).toEqual({
@@ -177,12 +175,10 @@ describe("Request inactivity timeout", () => {
   test.each(["get", "post"] as const)(
     "%s: an ETIMEDOUT not caused by our timer is a plain RequestError",
     async (method) => {
-      const { getRejecters, postRejecters } = pendingFetch();
+      const pending = pendingFetch();
       const state = track(send(method, 1000));
 
-      (method === "get" ? getRejecters : postRejecters)[0]!(
-        fetchFailure("ETIMEDOUT"),
-      );
+      pending[method]()[0]!.reject(fetchFailure("ETIMEDOUT"));
       await vi.advanceTimersByTimeAsync(0);
 
       expect(state.error).toBeInstanceOf(RequestError);
@@ -193,10 +189,10 @@ describe("Request inactivity timeout", () => {
   );
 
   test("an error status stays a plain RequestError and clears its timer", async () => {
-    const { getResolvers } = pendingFetch();
+    const { get } = pendingFetch();
     const state = track(send("get", 1000));
 
-    getResolvers[0]!(jsonResponse({ error: {} }, { status: 500 }));
+    get()[0]!.resolve(jsonResponse({ error: {} }, { status: 500 }));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(state.error).toBeInstanceOf(RequestError);
@@ -206,11 +202,11 @@ describe("Request inactivity timeout", () => {
   });
 
   test("a body that fails mid-stream is interrupted and clears its timer", async () => {
-    const { getResolvers } = pendingFetch();
+    const { get } = pendingFetch();
     const state = track(send("get", 1000));
     const body = streamingResponse();
 
-    getResolvers[0]!(body.response);
+    get()[0]!.resolve(body.response);
     body.push("{");
     body.error(new TypeError("terminated"));
     await vi.advanceTimersByTimeAsync(0);

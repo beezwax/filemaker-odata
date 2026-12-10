@@ -88,47 +88,48 @@ type FetchSpy = { mock: { calls: unknown[][] } };
 export const configOf = (spy: FetchSpy) =>
   (spy.mock.calls[0]![1] ?? {}) as RequestInit & { dispatcher?: unknown };
 
-// Replaces fetch with calls that stay pending until the test resolves (or
-// rejects) them. Calls are recorded by method, in order. A call whose init
-// carries a signal rejects with the signal's reason when it aborts, and errors
-// the body of the response it resolved with, as real fetch does.
-export const pendingFetch = () => {
-  const getCalls: [string, RequestInit][] = [];
-  const getUrls: string[] = [];
-  const postCalls: [string, RequestInit][] = [];
-  const getResolvers: Resolve[] = [];
-  const getRejecters: Reject[] = [];
-  const postResolvers: Resolve[] = [];
-  const postRejecters: Reject[] = [];
+type PendingCall = {
+  method: "GET" | "POST";
+  url: string;
+  init: RequestInit;
+  resolve: Resolve;
+  reject: Reject;
+};
 
-  const fetch = vi
-    .spyOn(globalThis, "fetch")
-    .mockImplementation((input, init = {}) => {
-      const isPost = init.method === "POST";
-      const url = String(input);
-      (isPost ? postCalls : getCalls).push([url, init]);
-      if (!isPost) getUrls.push(url);
-      return new Promise<Response>((resolve, reject) => {
+// What a call sent, without the handles that settle it.
+export const sent = ({ url, init }: PendingCall) => [url, init];
+
+// Replaces fetch with calls that stay pending until the test resolves (or
+// rejects) them. `calls` holds every call in order; `get()` and `post()` are
+// the calls of that method, in order. A call whose init carries a signal
+// rejects with the signal's reason when it aborts, and errors the body of the
+// response it resolved with, as real fetch does.
+export const pendingFetch = () => {
+  const calls: PendingCall[] = [];
+
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(
+    (input, init = {}) =>
+      new Promise<Response>((resolve, reject) => {
         const { signal } = init;
-        (isPost ? postResolvers : getResolvers).push((response) =>
-          resolve(signal ? abortable(response, signal) : response),
-        );
-        (isPost ? postRejecters : getRejecters).push(reject);
+        calls.push({
+          method: init.method === "POST" ? "POST" : "GET",
+          url: String(input),
+          init,
+          resolve: (response) =>
+            resolve(signal ? abortable(response, signal) : response),
+          reject,
+        });
         signal?.addEventListener("abort", () => reject(signal.reason), {
           once: true,
         });
-      });
-    });
+      }),
+  );
 
   return {
     fetch,
-    getCalls,
-    postCalls,
-    getUrls,
-    getResolvers,
-    getRejecters,
-    postResolvers,
-    postRejecters,
+    calls,
+    get: () => calls.filter((call) => call.method === "GET"),
+    post: () => calls.filter((call) => call.method === "POST"),
   };
 };
 

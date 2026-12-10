@@ -34,19 +34,19 @@ afterEach(() => {
 describe("FileMakerClient timeout", () => {
   describe("with a timeout", () => {
     test("sends it on a basic auth getRecords", async () => {
-      const { fetch, getResolvers } = pendingFetch();
+      const { fetch, get } = pendingFetch();
       const fm = buildClient({ timeout: 300000 }).withBasicAuth(basicAuth);
 
       const records = fm.getRecords("a");
       await flush();
-      getResolvers[0]!(emptyPage());
+      get()[0]!.resolve(emptyPage());
       await records;
 
       expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
     });
 
     test("sends it on an OAuth getRecords", async () => {
-      const { fetch, getResolvers } = pendingFetch();
+      const { fetch, get } = pendingFetch();
       const fm = buildClient({ timeout: 300000 }).withOAuth({
         requestId: "r",
         identifier: "i",
@@ -54,32 +54,32 @@ describe("FileMakerClient timeout", () => {
 
       const records = fm.getRecords("a");
       await flush();
-      getResolvers[0]!(emptyPage());
+      get()[0]!.resolve(emptyPage());
       await records;
 
       expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
     });
 
     test("sends it on a script POST", async () => {
-      const { fetch, postResolvers } = pendingFetch();
+      const { fetch, post } = pendingFetch();
       const fm = buildClient({ timeout: 300000 }).withBasicAuth(basicAuth);
 
       const result = fm.script("MyScript");
       await flush();
-      postResolvers[0]!(jsonResponse({}));
+      post()[0]!.resolve(jsonResponse({}));
       await result.catch(() => undefined);
 
       expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
     });
 
     test("sends it on getOAuthUrl", async () => {
-      const { fetch, getResolvers } = pendingFetch();
+      const { fetch, get } = pendingFetch();
       const result = buildClient({ timeout: 300000 }).getOAuthUrl({
         trackingId: "t",
         provider: "Google",
       });
       await flush();
-      getResolvers[0]!(
+      get()[0]!.resolve(
         new Response("https://example.com", {
           headers: { "X-FMS-Request-ID": "abc" },
         }),
@@ -90,10 +90,10 @@ describe("FileMakerClient timeout", () => {
     });
 
     test("sends it on getAuthTypes", async () => {
-      const { fetch, getResolvers } = pendingFetch();
+      const { fetch, get } = pendingFetch();
       const result = buildClient({ timeout: 300000 }).getAuthTypes();
       await flush();
-      getResolvers[0]!(jsonResponse({}));
+      get()[0]!.resolve(jsonResponse({}));
       await result;
 
       expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
@@ -106,22 +106,22 @@ describe("FileMakerClient timeout", () => {
     ["Infinity", Infinity],
   ])("when timeout is %s", (_label, timeout) => {
     test("sends no timeout on a request", async () => {
-      const { fetch, getResolvers } = pendingFetch();
+      const { fetch, get } = pendingFetch();
       const fm = buildClient({ timeout }).withBasicAuth(basicAuth);
 
       const records = fm.getRecords("a");
       await flush();
-      getResolvers[0]!(emptyPage());
+      get()[0]!.resolve(emptyPage());
       await records;
 
       expect("signal" in configOf(fetch)).toBe(false);
     });
 
     test("sends no timeout on getAuthTypes", async () => {
-      const { fetch, getResolvers } = pendingFetch();
+      const { fetch, get } = pendingFetch();
       const result = buildClient({ timeout }).getAuthTypes();
       await flush();
-      getResolvers[0]!(jsonResponse({}));
+      get()[0]!.resolve(jsonResponse({}));
       await result;
 
       expect("signal" in configOf(fetch)).toBe(false);
@@ -145,7 +145,7 @@ describe("FileMakerClient timeout", () => {
 
   test("a timed-out request frees its concurrency slot for the next one", async () => {
     vi.useFakeTimers();
-    const { getCalls } = pendingFetch();
+    const { get } = pendingFetch();
     const fm = buildClient({
       timeout: 1000,
       concurrency: 1,
@@ -155,19 +155,19 @@ describe("FileMakerClient timeout", () => {
     const failure = fm.getRecords("a").catch((error: unknown) => error);
     void fm.getRecords("b").catch(() => undefined);
     await vi.advanceTimersByTimeAsync(0);
-    expect(getCalls).toHaveLength(1);
+    expect(get()).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1000);
     const error = await failure;
     await vi.advanceTimersByTimeAsync(0);
 
     expect(isRequestTimeoutError(error)).toBe(true);
-    expect(getCalls).toHaveLength(2);
+    expect(get()).toHaveLength(2);
   });
 
   test("shares a timeout failure with deduplicated callers, then sends a fresh request", async () => {
     vi.useFakeTimers();
-    const { getCalls } = pendingFetch();
+    const { get } = pendingFetch();
     const fm = buildClient({ timeout: 1000, retries: 0 }).withBasicAuth(
       basicAuth,
     );
@@ -175,7 +175,7 @@ describe("FileMakerClient timeout", () => {
     const first = fm.getRecords("a").catch((error: unknown) => error);
     const second = fm.getRecords("a").catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(0);
-    expect(getCalls).toHaveLength(1);
+    expect(get()).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1000);
     const errors = await Promise.all([first, second]);
@@ -185,6 +185,6 @@ describe("FileMakerClient timeout", () => {
 
     void fm.getRecords("a").catch(() => undefined);
     await vi.advanceTimersByTimeAsync(0);
-    expect(getCalls).toHaveLength(2);
+    expect(get()).toHaveLength(2);
   });
 });
