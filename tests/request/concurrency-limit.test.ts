@@ -117,24 +117,27 @@ describe("ConcurrencyLimitRequest", () => {
       ]);
     });
 
-    it("hands a released slot to the longest-waiting call, not to a call made right after", async () => {
-      const { inner, request } = setup(1);
+    it.each([0, 1, 2, 3, 4, 5, 6])(
+      "hands a released slot to the longest-waiting call, not to a call made right after (%i ticks later)",
+      async (ticks) => {
+        const { inner, request } = setup(1);
 
-      void request.get("/a");
-      void request.get("/b");
-      await flush();
+        void request.get("/a");
+        void request.get("/b");
+        await flush();
 
-      inner.calls[0]!.resolve(respond(1));
-      // Let A settle so its slot is released, then call C before B resumes.
-      await Promise.resolve();
-      void request.get("/c");
-      await flush();
+        inner.calls[0]!.resolve(respond(1));
+        // Let A settle so its slot is released, then call C before B resumes.
+        for (let i = 0; i < ticks; i++) await Promise.resolve();
+        void request.get("/c");
+        await flush();
 
-      inner.calls[1]!.resolve(respond(2));
-      await flush();
+        inner.calls[1]!.resolve(respond(2));
+        await flush();
 
-      expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b", "/c"]);
-    });
+        expect(inner.calls.map((call) => call.url)).toEqual(["/a", "/b", "/c"]);
+      },
+    );
 
     it("keeps the slot occupied after handing it over, so a new call waits for the handed-over one", async () => {
       const { inner, request } = setup(1);
