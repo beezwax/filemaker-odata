@@ -311,6 +311,46 @@ describe("getRecords", () => {
       });
       expect(response.length).toEqual(1);
     });
+
+    test("encodes a nested expand", async () => {
+      const { fm, request } = fixtures();
+
+      request.mock<{ value: MockPersonRecord[] }>({
+        type: "GET",
+        url: fm.url(
+          "people?$expand=Orders(%24select%3DName%3B%24top%3D5)&$format=application%2Fjson",
+        ),
+        data: {
+          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
+        },
+      });
+
+      const response = await fm.getRecords<MockPersonRecord>("people", {
+        $expand: "Orders($select=Name;$top=5)",
+      });
+      expect(response.length).toEqual(1);
+    });
+  });
+
+  describe("$metadata", () => {
+    test("encodes the format when metadata is false", async () => {
+      const { fm, request } = fixtures();
+
+      request.mock<{ value: MockPersonRecord[] }>({
+        type: "GET",
+        url: fm.url(
+          "people?$format=application%2Fjson%3Bodata.metadata%3Dnone",
+        ),
+        data: {
+          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
+        },
+      });
+
+      const response = await fm.getRecords<MockPersonRecord>("people", {
+        $metadata: false,
+      });
+      expect(response.length).toEqual(1);
+    });
   });
 
   describe("$orderby", () => {

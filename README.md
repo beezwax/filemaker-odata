@@ -414,8 +414,11 @@ const fm = new FileMaker({
   `%27`, instead of `'`.
 - Pass raw values. Use the `odata` helpers for user input, see
   [Queries with user input](#queries-with-user-input).
-- No other change is needed. Plain filters such as `name eq 'Fede'` reach the
-  server as the same text.
+- Plain filters such as `name eq 'Fede'` still reach the server as the same
+  text. But the URL string the library builds now has encoded characters, for
+  example `$format=application%2Fjson`.
+- If you wrap `IRequest`, mock requests, or check the logged `URL:` lines with
+  exact URL strings, update them to the encoded form.
 
 ## Upgrading to 1.0.0
 
