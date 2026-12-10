@@ -1,4 +1,4 @@
-import { ILogger } from './logger';
+import { ILogger } from '../logger';
 import { IRequest, IResponse, RequestOptions } from './request';
 /**
  * Whether a failed POST is safe to retry. POSTs run scripts and batches that

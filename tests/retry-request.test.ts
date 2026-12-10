@@ -9,7 +9,7 @@ import {
   isRetryableGetError,
   isRetryablePostError,
   RetryRequest,
-} from "../src/retry-request";
+} from "../src/request";
 
 afterEach(() => {
   vi.restoreAllMocks();
