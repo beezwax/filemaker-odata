@@ -375,38 +375,29 @@ describe("getRecords", () => {
   });
 
   describe("$count", () => {
-    test("includes count parameter when true", async () => {
-      const { fm, request } = fixtures();
+    // $count is not a query option: getRecordsWithCount is the method that asks
+    // FileMaker for the count. The @ts-expect-error lines also pin the types.
+    test("getRecords rejects it and names getRecordsWithCount", async () => {
+      const { fm } = fixtures();
 
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$count=true&$format=application/json"),
-        data: {
-          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $count: true,
-      });
-      expect(response.length).toEqual(1);
+      await expect(
+        // @ts-expect-error $count is not a QueryOptions key
+        fm.getRecords<MockPersonRecord>("people", { $count: true }),
+      ).rejects.toThrow(/getRecordsWithCount/);
     });
 
-    test("includes count parameter when false", async () => {
-      const { fm, request } = fixtures();
+    test("subquery rejects it and names getRecordsWithCount", async () => {
+      const { fm } = fixtures();
 
-      request.mock<{ value: MockPersonRecord[] }>({
-        type: "GET",
-        url: fm.url("people?$count=false&$format=application/json"),
-        data: {
-          value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-        },
-      });
-
-      const response = await fm.getRecords<MockPersonRecord>("people", {
-        $count: false,
-      });
-      expect(response.length).toEqual(1);
+      await expect(
+        fm.subquery<MockPersonRecord>({
+          table: "people",
+          recordId: "1",
+          path: "orders",
+          // @ts-expect-error $count is not a QueryOptions key
+          options: { $count: false },
+        }),
+      ).rejects.toThrow(/getRecordsWithCount/);
     });
   });
 

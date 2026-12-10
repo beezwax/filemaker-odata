@@ -9,7 +9,6 @@ interface QueryOptions<T> {
     $filter?: string;
     $expand?: string;
     $orderby?: OrderByClause<T> | OrderByClause<T>[];
-    $count?: boolean;
     $format?: "json" | "xml";
     $metadata?: boolean;
 }

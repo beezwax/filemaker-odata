@@ -171,6 +171,8 @@ const multiOrderedRecords = await fm.getRecords<CustomerRecord>("Customers", {
 Retrieves records along with the total count of matching records (ignoring pagination).
 Supports both OData `@odata.count` and FileMaker `@count` response fields.
 
+This is the only method that returns the count. `$count` is not a query option: `getRecords()` and `subquery()` throw a `TypeError` if you pass it.
+
 The method fetches every page of a result over 10,000 records. See [Paging](#paging).
 
 **Signature:**
@@ -625,7 +627,6 @@ interface QueryOptions<T> {
   $filter?: string; // Filter expression
   $expand?: string; // Expand related records
   $orderby?: [keyof T, "asc" | "desc"] | [keyof T, "asc" | "desc"][]; // Sort by one or multiple columns
-  $count?: boolean; // Include total count
   $format?: "json" | "xml"; // Response format (default: json)
   $metadata?: boolean; // Include OData metadata (default: true)
 }
@@ -790,25 +791,6 @@ const orders = await fm.getRecords<OrderRecord>("Orders", {
   ],
 });
 // Orders will be sorted by STATUS (ascending), then by ORDER_DATE (descending) within each status
-```
-
-### $count
-
-Include the total count of matching records in collection responses
-(automatically enabled in `getRecordsWithCount`). Use `countRecords()` when you
-only need the count from the direct `/{table}/$count` endpoint.
-
-```typescript
-interface ProductRecord {
-  ID: string;
-  NAME: string;
-  PRICE: number;
-}
-
-const records = await fm.getRecords<ProductRecord>("Products", {
-  $count: true,
-  $top: 10,
-});
 ```
 
 ### $format

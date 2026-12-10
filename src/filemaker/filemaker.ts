@@ -27,7 +27,6 @@ interface QueryOptions<T> {
   $filter?: string;
   $expand?: string;
   $orderby?: OrderByClause<T> | OrderByClause<T>[];
-  $count?: boolean;
   $format?: "json" | "xml";
   $metadata?: boolean;
 }
@@ -150,11 +149,7 @@ export class FileMaker {
     this.log("Options:");
     this.log(options);
 
-    // We override the base options because we always want this method to
-    // include the count
-    const actualOptions: QueryOptions<T> = { ...options, $count: true };
-
-    const url = `${this.url(table)}?${this.parameterize(actualOptions)}`;
+    const url = `${this.url(table)}?${this.parameterize(options, { count: true })}`;
 
     try {
       const page = await this.getPagedCollection<
@@ -428,9 +423,16 @@ export class FileMaker {
     return resolved.href;
   }
 
-  private parameterize<T>(options?: QueryOptions<T>) {
-    // When no options given, return a default option for the JSON format
-    if (options === undefined) return "$format=application/json";
+  // `count` is set by `getRecordsWithCount`, the only method that returns the
+  // count. It is not a query option, so passing `$count` throws.
+  private parameterize<T>(
+    options: QueryOptions<T> = {},
+    { count = false }: { count?: boolean } = {},
+  ) {
+    if ("$count" in options)
+      throw new TypeError(
+        "$count is not a query option. Use getRecordsWithCount() to get the count.",
+      );
 
     const params: Record<string, string | number> = {};
 
@@ -457,8 +459,7 @@ export class FileMaker {
         .join(",");
     }
 
-    if (options.$count !== undefined)
-      params.$count = options.$count ? "true" : "false";
+    if (count) params.$count = "true";
 
     const includeMetadata = options.$metadata ?? true;
     params.$format = `${options.$format === "xml" ? "application/xml" : "application/json"}${includeMetadata ? "" : ";odata.metadata=none"}`;

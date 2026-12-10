@@ -52,10 +52,10 @@ const h = (r) => r instanceof p, R = (r) => r instanceof O, v = /* @__PURE__ */ 
       return s;
     e = i;
   }
-}, S = (r) => {
+}, q = (r) => {
   const t = k(r);
   return t !== void 0 ? v.has(t) ? "not-connected" : "interrupted" : r instanceof TypeError && r.cause === void 0 ? "interrupted" : "other";
-}, w = (r) => r instanceof Error ? r.message : String(r), q = (r) => Object.fromEntries(r), x = (r) => new TextDecoder().decode(r), C = (r) => {
+}, w = (r) => r instanceof Error ? r.message : String(r), S = (r) => Object.fromEntries(r), x = (r) => new TextDecoder().decode(r), C = (r) => {
   if (r === "") return r;
   try {
     return JSON.parse(r);
@@ -160,7 +160,7 @@ class z {
       n = await fetch(t, e);
     } catch (a) {
       throw new p(w(a), void 0, {
-        failure: S(a)
+        failure: q(a)
       });
     }
     let o;
@@ -174,7 +174,7 @@ class z {
     if (!n.ok) throw m(n, o);
     return {
       data: M(o, s),
-      headers: q(n.headers)
+      headers: S(n.headers)
     };
   }
   async get(t, e) {
@@ -197,14 +197,14 @@ function N(r) {
   if (typeof r != "number" || !Number.isInteger(r) || r < 0)
     throw new RangeError("retries must be a non-negative integer");
 }
-const Y = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, W = (r) => new Promise((t) => setTimeout(t, r));
+const W = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, Y = (r) => new Promise((t) => setTimeout(t, r));
 class K {
   inner;
   retries;
   baseDelay;
   logger;
   constructor(t, { retries: e, baseDelay: s = J, logger: i }) {
-    if (N(e), !Y(s))
+    if (N(e), !W(s))
       throw new RangeError("baseDelay must be a non-negative number");
     this.inner = t, this.retries = e, this.baseDelay = s, this.logger = i;
   }
@@ -233,7 +233,7 @@ class K {
         const a = this.delayFor(n);
         this.logger?.log(
           `[FileMaker] Retrying ${t} ${e} in ${a} ms (retry ${n + 1} of ${this.retries}): ${o instanceof Error ? o.message : String(o)}`
-        ), await W(a);
+        ), await Y(a);
       }
   }
   // The wait before the retry that follows `retried` earlier retries.
@@ -645,15 +645,15 @@ class lt {
   }
   async getRecordsWithCount(t, e) {
     this.log(`[FileMaker] Get records with count from ${t}`), this.log("Options:"), this.log(e);
-    const s = { ...e, $count: !0 }, i = `${this.url(t)}?${this.parameterize(s)}`;
+    const s = `${this.url(t)}?${this.parameterize(e, { count: !0 })}`;
     try {
-      const n = await this.getPagedCollection(i);
+      const i = await this.getPagedCollection(s);
       return {
-        data: n.value,
-        count: n["@odata.count"] ?? n["@count"] ?? 0
+        data: i.value,
+        count: i["@odata.count"] ?? i["@count"] ?? 0
       };
-    } catch (n) {
-      throw h(n) && (this.log("[FileMaker] getRecordsWithCount: HTTP error"), this.log(n.data)), n;
+    } catch (i) {
+      throw h(i) && (this.log("[FileMaker] getRecordsWithCount: HTTP error"), this.log(i.data)), i;
     }
   }
   async countRecords(t, e) {
@@ -821,16 +821,21 @@ Content-Type: multipart/mixed; boundary=${s}\r
       );
     return s.href;
   }
-  parameterize(t) {
-    if (t === void 0) return "$format=application/json";
-    const e = {};
-    if (t.$select !== void 0 && (e.$select = t.$select.map((i) => `"${String(i).replaceAll('"', '""')}"`).join(",")), t.$top !== void 0 && (e.$top = t.$top), t.$skip !== void 0 && (e.$skip = t.$skip), t.$filter !== void 0 && (e.$filter = t.$filter), t.$expand !== void 0 && (e.$expand = t.$expand), t.$orderby !== void 0) {
-      const i = Array.isArray(t.$orderby[0]) ? t.$orderby : [t.$orderby];
-      e.$orderby = i.map(([n, o]) => `"${String(n)}" ${o}`).join(",");
+  // `count` is set by `getRecordsWithCount`, the only method that returns the
+  // count. It is not a query option, so passing `$count` throws.
+  parameterize(t = {}, { count: e = !1 } = {}) {
+    if ("$count" in t)
+      throw new TypeError(
+        "$count is not a query option. Use getRecordsWithCount() to get the count."
+      );
+    const s = {};
+    if (t.$select !== void 0 && (s.$select = t.$select.map((n) => `"${String(n).replaceAll('"', '""')}"`).join(",")), t.$top !== void 0 && (s.$top = t.$top), t.$skip !== void 0 && (s.$skip = t.$skip), t.$filter !== void 0 && (s.$filter = t.$filter), t.$expand !== void 0 && (s.$expand = t.$expand), t.$orderby !== void 0) {
+      const n = Array.isArray(t.$orderby[0]) ? t.$orderby : [t.$orderby];
+      s.$orderby = n.map(([o, a]) => `"${String(o)}" ${a}`).join(",");
     }
-    t.$count !== void 0 && (e.$count = t.$count ? "true" : "false");
-    const s = t.$metadata ?? !0;
-    return e.$format = `${t.$format === "xml" ? "application/xml" : "application/json"}${s ? "" : ";odata.metadata=none"}`, Object.entries(e).map(([i, n]) => `${i}=${n}`).join("&");
+    e && (s.$count = "true");
+    const i = t.$metadata ?? !0;
+    return s.$format = `${t.$format === "xml" ? "application/xml" : "application/json"}${i ? "" : ";odata.metadata=none"}`, Object.entries(s).map(([n, o]) => `${n}=${o}`).join("&");
   }
   parameterizeCount(t) {
     return t?.$filter === void 0 ? "" : `$filter=${t.$filter}`;
