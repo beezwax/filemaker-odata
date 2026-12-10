@@ -272,7 +272,7 @@ describe("getRecords", () => {
       ).resolves.toEqual([]);
     });
 
-    test("keeps raw filter URL serialization for backward compatibility", async () => {
+    test("serializes an escaped quote in the filter", async () => {
       const { fm, request } = fixtures();
 
       request.mock<{ value: MockPersonRecord[] }>({
