@@ -268,7 +268,3 @@ export const fixtures = () => {
 
   return { fm, request };
 };
-
-// Tests that are not about query serialization build URLs from these.
-export const jsonFormat = "$format=application%2Fjson";
-export const xmlFormat = "$format=application%2Fxml";
