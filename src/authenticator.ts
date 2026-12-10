@@ -115,7 +115,7 @@ export class FileMakerAuthenticator {
       },
     });
 
-    return response.headers["X-FM-Data-Access-Token"];
+    return response.headers["x-fm-data-access-token"];
   }
 
   /**
