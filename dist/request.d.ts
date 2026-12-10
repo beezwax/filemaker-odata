@@ -1,5 +1,6 @@
 import { FileMakerCredentials } from './credentials';
 export type ResponseType = "json" | "text" | "arraybuffer";
+export declare function assertValidAgent(agent: unknown): void;
 export interface RequestOptions {
     headers?: Record<string, string>;
     responseType?: ResponseType;

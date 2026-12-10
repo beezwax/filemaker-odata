@@ -166,8 +166,8 @@ const client = new FileMakerClient({
   `node -p process.versions.undici` to see it. For Node 24, run
   `npm i undici@7`. With `undici@8` on Node 24, every request fails with
   `invalid onRequestStart method`.
-- An `https.Agent` does not work. Every request fails with a `RequestError`
-  whose message is `fetch failed` and whose `failure` is `"other"`.
+- An `https.Agent` does not work. The client constructor throws a `TypeError`
+  if `agent` is not an undici `Agent`.
 
 ### Custom logger
 
@@ -403,8 +403,8 @@ const fm = new FileMaker({
 
 - The package no longer uses `axios`. It has no runtime dependencies.
 - Node 24 or later is required.
-- `agent` is now an undici `Agent`. An `https.Agent` makes every request fail
-  with a `RequestError` (`fetch failed`, `failure: "other"`). See
+- `agent` is now an undici `Agent`. The client constructor throws a
+  `TypeError` for an `https.Agent`. See
   [Custom undici agent](#custom-undici-agent).
 - In Node, `fetch` fails a request after 5 minutes without response headers or
   5 minutes between body chunks, even when you set no `timeout`. See

@@ -1,3 +1,9 @@
+function N(r) {
+  if (r !== void 0 && (typeof r != "object" || r === null || typeof r.dispatch != "function"))
+    throw new TypeError(
+      "agent must be an undici Agent (an object with a dispatch method). An https.Agent does not work with fetch."
+    );
+}
 class g extends Error {
   data;
   status;
@@ -25,7 +31,7 @@ const h = (r) => r instanceof g, v = (r) => r instanceof O, R = /* @__PURE__ */ 
   "EADDRNOTAVAIL",
   "ENETDOWN",
   "EHOSTDOWN"
-]), N = /* @__PURE__ */ new Set([
+]), q = /* @__PURE__ */ new Set([
   "ECONNRESET",
   "ECONNABORTED",
   "ETIMEDOUT",
@@ -35,19 +41,19 @@ const h = (r) => r instanceof g, v = (r) => r instanceof O, R = /* @__PURE__ */ 
   "UND_ERR_BODY_TIMEOUT",
   "ENETRESET",
   "ENOBUFS"
-]), q = (r) => {
+]), M = (r) => {
   const t = /* @__PURE__ */ new Set();
   let e = r;
   for (; typeof e == "object" && e !== null; ) {
     if (t.has(e)) return;
     t.add(e);
     const { code: s, cause: i } = e;
-    if (typeof s == "string" && (R.has(s) || N.has(s)))
+    if (typeof s == "string" && (R.has(s) || q.has(s)))
       return s;
     e = i;
   }
-}, M = (r) => {
-  const t = q(r);
+}, k = (r) => {
+  const t = M(r);
   return t !== void 0 ? R.has(t) ? "not-connected" : "interrupted" : r instanceof TypeError && r.cause === void 0 ? "interrupted" : "other";
 }, $ = (r) => r instanceof Error ? r.message : String(r), S = (r) => Object.fromEntries(r), x = (r) => new TextDecoder().decode(r), C = (r) => {
   if (r === "") return r;
@@ -56,20 +62,20 @@ const h = (r) => r instanceof g, v = (r) => r instanceof O, R = /* @__PURE__ */ 
   } catch {
     return r;
   }
-}, k = (r) => {
+}, P = (r) => {
   const { Buffer: t } = globalThis;
   return t ? t.from(r.buffer, r.byteOffset, r.byteLength) : r.buffer;
-}, P = (r, t = "json") => {
-  if (t === "arraybuffer") return k(r);
+}, L = (r, t = "json") => {
+  if (t === "arraybuffer") return P(r);
   const e = x(r);
   return t === "text" ? e : C(e);
-}, L = (r) => {
+}, U = (r) => {
   const t = new Uint8Array(r.reduce((s, i) => s + i.byteLength, 0));
   let e = 0;
   for (const s of r)
     t.set(s, e), e += s.byteLength;
   return t;
-}, U = (r) => {
+}, j = (r) => {
   const t = new AbortController();
   let e = !1, s;
   const i = () => {
@@ -85,13 +91,13 @@ const h = (r) => r instanceof g, v = (r) => r instanceof O, R = /* @__PURE__ */ 
     error: (n) => e ? new O(r) : n,
     stop: () => clearTimeout(s)
   };
-}, j = async (r, t) => {
+}, z = async (r, t) => {
   if (!r.body) return new Uint8Array();
   const e = r.body.getReader(), s = [];
   try {
     for (; ; ) {
       const { done: i, value: n } = await e.read();
-      if (i) return L(s);
+      if (i) return U(s);
       s.push(n), t?.();
     }
   } catch (i) {
@@ -110,7 +116,7 @@ const h = (r) => r instanceof g, v = (r) => r instanceof O, R = /* @__PURE__ */ 
     s,
     { status: r.status, contentType: e, failure: "response" }
   );
-}, z = "application/json, text/plain, */*";
+}, H = "application/json, text/plain, */*";
 class I {
   credentials;
   agent;
@@ -126,14 +132,14 @@ class I {
       this.credentials.authorizationHeaders
     ))
       i.set(o, a);
-    i.has("accept") || i.set("accept", z);
+    i.has("accept") || i.set("accept", H);
     const n = { method: t, headers: i };
     return typeof s == "string" ? n.body = s : s !== null && (n.body = JSON.stringify(s), i.has("content-type") || i.set("content-type", "application/json")), this.agent !== void 0 && (n.dispatcher = this.agent), n;
   }
   async send(t, e, s) {
     if (this.timeout === void 0)
       return this.exchange(t, e, s);
-    const i = U(this.timeout);
+    const i = j(this.timeout);
     try {
       return await this.exchange(
         t,
@@ -154,12 +160,12 @@ class I {
       n = await fetch(t, e);
     } catch (a) {
       throw new g($(a), void 0, {
-        failure: M(a)
+        failure: k(a)
       });
     }
     let o;
     try {
-      o = await j(n, i);
+      o = await z(n, i);
     } catch (a) {
       throw n.ok ? new g($(a), void 0, {
         failure: "interrupted"
@@ -167,7 +173,7 @@ class I {
     }
     if (!n.ok) throw m(n, o);
     return {
-      data: P(o, s),
+      data: L(o, s),
       headers: S(n.headers)
     };
   }
@@ -191,7 +197,7 @@ class w {
     return {};
   }
 }
-class H {
+class _ {
   requestId;
   identifier;
   constructor({
@@ -209,7 +215,7 @@ class H {
     };
   }
 }
-class _ {
+class B {
   username;
   password;
   constructor({ username: t, password: e }) {
@@ -221,7 +227,7 @@ class _ {
     };
   }
 }
-class Rt {
+class xt {
   authorization;
   constructor(t) {
     this.authorization = t;
@@ -232,7 +238,7 @@ class Rt {
     };
   }
 }
-class xt {
+class Ct {
   server;
   database;
   request;
@@ -313,7 +319,7 @@ class xt {
     )).data.response.token ?? null;
   }
 }
-class B {
+class X {
   config;
   table;
   record;
@@ -360,7 +366,7 @@ Content-Length: ${this.byteLength(n)}\r
     return new TextEncoder().encode(t).byteLength;
   }
 }
-class X {
+class V {
   config;
   table;
   record;
@@ -406,7 +412,7 @@ Content-Length: ${this.byteLength(s)}\r
     return new TextEncoder().encode(t).byteLength;
   }
 }
-class V {
+class G {
   config;
   table;
   id;
@@ -446,7 +452,7 @@ DELETE ${this.url(this.table)}('${this.id}') HTTP/1.1\r
     return `https://${this.config.server}/fmi/odata/v4/${this.config.database}/${t}`;
   }
 }
-class G {
+class J {
   operations;
   callback;
   config;
@@ -458,7 +464,7 @@ class G {
     record: e
   }) {
     return this.operations.push(
-      new B({
+      new X({
         config: this.config,
         table: t,
         record: e
@@ -467,7 +473,7 @@ class G {
   }
   create({ table: t, record: e }) {
     return this.operations.push(
-      new X({
+      new V({
         config: this.config,
         table: t,
         record: e
@@ -476,7 +482,7 @@ class G {
   }
   delete({ table: t, id: e }) {
     return this.operations.push(
-      new V({
+      new G({
         config: this.config,
         table: t,
         id: e
@@ -491,7 +497,7 @@ const b = () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (r) => {
   const t = Math.random() * 16 | 0;
   return (r == "x" ? t : t & 3 | 8).toString(16);
 });
-class J {
+class Y {
   config;
   logger;
   request;
@@ -633,7 +639,7 @@ class J {
   //     ];
   //
   batch() {
-    return new G(this.config, async (t) => {
+    return new J(this.config, async (t) => {
       const e = `batch_${b()}`, s = `changeset_${b()}`, i = `--${e}\r
 Content-Type: multipart/mixed; boundary=${s}\r
 \r
@@ -729,25 +735,25 @@ Content-Type: multipart/mixed; boundary=${s}\r
     return this.logger.log(t);
   }
 }
-const Y = (r, t) => {
+const W = (r, t) => {
   const e = Object.entries(t?.headers ?? {}).map(([s, i]) => [s.toLowerCase(), i]).sort(([s], [i]) => s < i ? -1 : s > i ? 1 : 0);
   return JSON.stringify([r, t?.responseType ?? null, e]);
-}, W = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
+}, K = (r) => ArrayBuffer.isView(r) ? r instanceof DataView ? new DataView(
   r.buffer.slice(r.byteOffset, r.byteOffset + r.byteLength)
 ) : Uint8Array.prototype.slice.call(r) : structuredClone(r);
-class K {
+class Q {
   inner;
   inFlight = /* @__PURE__ */ new Map();
   constructor(t) {
     this.inner = t;
   }
   get(t, e) {
-    const s = Y(t, e), i = this.inFlight.get(s);
+    const s = W(t, e), i = this.inFlight.get(s);
     if (i !== void 0)
       return i.then((a) => ({
         ...a,
         headers: { ...a.headers },
-        data: W(a.data)
+        data: K(a.data)
       }));
     const n = this.inner.get(t, e);
     this.inFlight.set(s, n);
@@ -764,19 +770,19 @@ class K {
     this.inFlight.clear();
   }
 }
-const Q = /* @__PURE__ */ new Set([500, 502, 503, 504]), Z = /* @__PURE__ */ new Set([500, 503]), tt = ({ status: r, contentType: t }) => r !== void 0 && Z.has(r) && (!t || t.includes("text/html")), A = (r) => h(r) && !v(r) && (r.failure === "not-connected" || r.failure === "response" && tt(r)), et = (r) => v(r) || A(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && Q.has(r.status)), rt = 250, st = 3e4;
+const Z = /* @__PURE__ */ new Set([500, 502, 503, 504]), tt = /* @__PURE__ */ new Set([500, 503]), et = ({ status: r, contentType: t }) => r !== void 0 && tt.has(r) && (!t || t.includes("text/html")), A = (r) => h(r) && !v(r) && (r.failure === "not-connected" || r.failure === "response" && et(r)), rt = (r) => v(r) || A(r) || h(r) && (r.failure === "interrupted" || r.failure === "response" && r.status !== void 0 && Z.has(r.status)), st = 250, it = 3e4;
 function F(r) {
   if (typeof r != "number" || !Number.isInteger(r) || r < 0)
     throw new RangeError("retries must be a non-negative integer");
 }
-const it = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, nt = (r) => new Promise((t) => setTimeout(t, r));
-class ot {
+const nt = (r) => typeof r == "number" && Number.isFinite(r) && r >= 0, ot = (r) => new Promise((t) => setTimeout(t, r));
+class at {
   inner;
   retries;
   baseDelay;
   logger;
-  constructor(t, { retries: e, baseDelay: s = rt, logger: i }) {
-    if (F(e), !it(s))
+  constructor(t, { retries: e, baseDelay: s = st, logger: i }) {
+    if (F(e), !nt(s))
       throw new RangeError("baseDelay must be a non-negative number");
     this.inner = t, this.retries = e, this.baseDelay = s, this.logger = i;
   }
@@ -784,7 +790,7 @@ class ot {
     return this.attempt(
       "GET",
       t,
-      et,
+      rt,
       () => this.inner.get(t, e)
     );
   }
@@ -805,23 +811,23 @@ class ot {
         const a = this.delayFor(n);
         this.logger?.log(
           `[FileMaker] Retrying ${t} ${e} in ${a} ms (retry ${n + 1} of ${this.retries}): ${o instanceof Error ? o.message : String(o)}`
-        ), await nt(a);
+        ), await ot(a);
       }
   }
   // The wait before the retry that follows `retried` earlier retries.
   delayFor(t) {
     const e = this.baseDelay * 2 ** t;
-    return Math.min(st, Math.round(e + Math.random() * e));
+    return Math.min(it, Math.round(e + Math.random() * e));
   }
 }
-class at {
+class ct {
   value;
   next;
   constructor(t) {
     this.value = t;
   }
 }
-class ct {
+class ut {
   #t;
   #e;
   #r;
@@ -829,7 +835,7 @@ class ct {
     this.clear();
   }
   enqueue(t) {
-    const e = new at(t);
+    const e = new ct(t);
     this.#t ? (this.#e.next = e, this.#e = e) : (this.#t = e, this.#e = e), this.#r++;
   }
   dequeue() {
@@ -857,11 +863,11 @@ class ct {
       yield this.dequeue();
   }
 }
-function ut(r) {
+function ht(r) {
   let t = !1;
   if (typeof r == "object" && ({ concurrency: r, rejectOnClear: t = !1 } = r), T(r), typeof t != "boolean")
     throw new TypeError("Expected `rejectOnClear` to be a boolean");
-  const e = new ct();
+  const e = new ut();
   let s = 0;
   const i = () => {
     s < r && e.size > 0 && (s++, e.dequeue().run());
@@ -933,21 +939,21 @@ function T(r) {
   if (!((Number.isInteger(r) || r === Number.POSITIVE_INFINITY) && r > 0))
     throw new TypeError("Expected `concurrency` to be a number from 1 and up");
 }
-const ht = (r) => r === 1 / 0 || typeof r == "number" && Number.isInteger(r) && r > 0;
-class lt {
+const lt = (r) => r === 1 / 0 || typeof r == "number" && Number.isInteger(r) && r > 0;
+class dt {
   limit;
   constructor(t) {
-    if (!ht(t))
+    if (!lt(t))
       throw new RangeError(
         "concurrency must be a positive integer or Infinity"
       );
-    this.limit = ut(t);
+    this.limit = ht(t);
   }
   run(t) {
     return this.limit(t);
   }
 }
-class dt {
+class ft {
   inner;
   limit;
   constructor(t, e) {
@@ -960,16 +966,16 @@ class dt {
     return this.limit.run(() => this.inner.post(t, e, s));
   }
 }
-class ft {
+class pt {
   log(t) {
     console.dir(t, { depth: null });
   }
 }
-class Ct {
+class It {
   log() {
   }
 }
-const pt = (r) => r !== void 0 && r !== 0 && r !== 1 / 0, E = 2147483647, gt = (r) => {
+const gt = (r) => r !== void 0 && r !== 0 && r !== 1 / 0, E = 2147483647, yt = (r) => {
   if (!(r === void 0 || r === 0 || r === 1 / 0)) {
     if (typeof r == "number" && r > 0 && r <= E)
       return r;
@@ -978,7 +984,7 @@ const pt = (r) => r !== void 0 && r !== 0 && r !== 1 / 0, E = 2147483647, gt = (
     );
   }
 };
-class It {
+class At {
   server;
   database;
   agent;
@@ -997,7 +1003,7 @@ class It {
     timeout: a,
     retries: c = 1
   }) {
-    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new ft(), this.dedupe = n, this.concurrencyLimit = pt(o) ? new lt(o) : void 0, this.timeout = gt(a), F(c), this.retries = c;
+    this.server = t, this.database = e, this.agent = s, this.logger = i ?? new pt(), this.dedupe = n, this.concurrencyLimit = gt(o) ? new dt(o) : void 0, this.timeout = yt(a), F(c), N(s), this.retries = c;
   }
   /**
    * Creates a FileMaker instance configured with basic authentication.
@@ -1010,7 +1016,7 @@ class It {
     username: t,
     password: e
   }) {
-    const s = new _({ username: t, password: e });
+    const s = new B({ username: t, password: e });
     return this.buildFileMaker(this.transport(s));
   }
   /**
@@ -1024,7 +1030,7 @@ class It {
     requestId: t,
     identifier: e
   }) {
-    const s = new H({
+    const s = new _({
       requestId: t,
       identifier: e
     });
@@ -1036,13 +1042,13 @@ class It {
   // while it waits to retry and callers sharing a deduplicated read share its
   // retries.
   transport(t) {
-    return new ot(
+    return new at(
       new I(t, this.agent, this.timeout),
       { retries: this.retries, logger: this.logger }
     );
   }
   buildFileMaker(t) {
-    return new J({
+    return new Y({
       server: this.server,
       database: this.database,
       logger: this.logger,
@@ -1053,7 +1059,7 @@ class It {
   // dedupe, so callers sharing a deduplicated read do not take a slot.
   decorate(t) {
     let e = t;
-    return this.concurrencyLimit !== void 0 && (e = new dt(e, this.concurrencyLimit)), this.dedupe && (e = new K(e)), e;
+    return this.concurrencyLimit !== void 0 && (e = new ft(e, this.concurrencyLimit)), this.dedupe && (e = new Q(e)), e;
   }
   /**
    * Initiates the OAuth authentication flow by generating the OAuth URL.
@@ -1112,7 +1118,7 @@ class It {
 const D = (r) => {
   if (typeof r != "string") throw new TypeError("Invalid OData string");
   return `'${r.replaceAll("'", "''")}'`;
-}, yt = /^[+-]?(?:\d+|\d+\.\d+|\.\d+)$/, wt = (r) => {
+}, wt = /^[+-]?(?:\d+|\d+\.\d+|\.\d+)$/, $t = (r) => {
   if (typeof r == "number") {
     if (!Number.isFinite(r)) throw new TypeError("Invalid OData number");
     return String(r);
@@ -1120,56 +1126,56 @@ const D = (r) => {
   if (typeof r != "string")
     throw new TypeError("Invalid OData number");
   const t = r.trim();
-  if (!yt.test(t))
+  if (!wt.test(t))
     throw new TypeError("Invalid OData number");
   const e = Number(t);
   if (!Number.isFinite(e)) throw new TypeError("Invalid OData number");
   return String(e);
-}, $t = /^[+-]?\d+$/, mt = (r) => {
+}, mt = /^[+-]?\d+$/, bt = (r) => {
   if (typeof r != "number" && typeof r != "string")
     throw new TypeError("Invalid OData integer");
   const t = typeof r == "number" ? String(r) : r.trim();
-  if (!$t.test(t))
+  if (!mt.test(t))
     throw new TypeError("Invalid OData integer");
   return t;
-}, bt = (r) => {
+}, Tt = (r) => {
   if (typeof r != "boolean") throw new TypeError("Invalid OData boolean");
   return r ? "true" : "false";
-}, Tt = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, Et = (r) => {
+}, Et = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, Ot = (r) => {
   if (typeof r != "string") throw new TypeError("Invalid OData UUID");
-  if (!Tt.test(r)) throw new TypeError("Invalid OData UUID");
+  if (!Et.test(r)) throw new TypeError("Invalid OData UUID");
   return D(r);
-}, Ot = /^[A-Za-z0-9 _-]+$/, vt = (r) => {
+}, vt = /^[A-Za-z0-9 _-]+$/, Rt = (r) => {
   if (typeof r != "string")
     throw new TypeError("Invalid OData identifier");
-  if (!Ot.test(r))
+  if (!vt.test(r))
     throw new TypeError("Invalid OData identifier");
   return `"${r}"`;
-}, At = {
+}, Ft = {
   string: D,
-  number: wt,
-  integer: mt,
-  boolean: bt,
-  uuid: Et,
-  identifier: vt
+  number: $t,
+  integer: bt,
+  boolean: Tt,
+  uuid: Ot,
+  identifier: Rt
 };
 export {
-  lt as ConcurrencyLimit,
-  dt as ConcurrencyLimitRequest,
-  K as DedupeRequest,
-  J as FileMaker,
-  xt as FileMakerAuthenticator,
-  _ as FileMakerBasicCredentials,
-  It as FileMakerClient,
-  H as FileMakerOAuthCredentials,
-  Rt as FileMakerRawCredentials,
-  ft as Logger,
+  dt as ConcurrencyLimit,
+  ft as ConcurrencyLimitRequest,
+  Q as DedupeRequest,
+  Y as FileMaker,
+  Ct as FileMakerAuthenticator,
+  B as FileMakerBasicCredentials,
+  At as FileMakerClient,
+  _ as FileMakerOAuthCredentials,
+  xt as FileMakerRawCredentials,
+  pt as Logger,
   w as NullFileMakerCredentials,
-  Ct as NullLogger,
+  It as NullLogger,
   g as RequestError,
   O as RequestTimeoutError,
-  ot as RetryRequest,
+  at as RetryRequest,
   h as isRequestError,
   v as isRequestTimeoutError,
-  At as odata
+  Ft as odata
 };

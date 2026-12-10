@@ -2,6 +2,20 @@ import type { FileMakerCredentials } from "./credentials";
 
 export type ResponseType = "json" | "text" | "arraybuffer";
 
+// `fetch` takes the agent as an undici dispatcher, so it needs a `dispatch`
+// method. An `https.Agent` has none and would make every request fail.
+export function assertValidAgent(agent: unknown): void {
+  if (agent === undefined) return;
+  if (
+    typeof agent !== "object" ||
+    agent === null ||
+    typeof (agent as { dispatch?: unknown }).dispatch !== "function"
+  )
+    throw new TypeError(
+      "agent must be an undici Agent (an object with a dispatch method). An https.Agent does not work with fetch.",
+    );
+}
+
 export interface RequestOptions {
   headers?: Record<string, string>;
   responseType?: ResponseType;

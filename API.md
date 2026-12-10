@@ -30,7 +30,7 @@ This document is the reference for the `FileMaker` and `FileMakerClient` classes
 
 - `server`: The FileMaker server hostname.
 - `database`: The FileMaker database name.
-- `agent?: unknown`: An undici `Agent`, which the client gives to `fetch` as the `dispatcher`. Use it for self-signed certificates or to remove the 5 minute limits of `fetch`. Node only. An `https.Agent` does not work. See [Custom undici agent](./README.md#custom-undici-agent).
+- `agent?: unknown`: An undici `Agent`, which the client gives to `fetch` as the `dispatcher`. Use it for self-signed certificates or to remove the 5 minute limits of `fetch`. Node only. An `https.Agent` does not work. The constructor throws a `TypeError` if it is not an undici `Agent`. See [Custom undici agent](./README.md#custom-undici-agent).
 - `logger?: ILogger`: A logger. Defaults to the standard logger.
 - `dedupe?: boolean`: Default `true`. Deduplicates identical concurrent reads. See [Request deduplication](./README.md#request-deduplication).
 - `concurrency?: number`: Default no limit. The maximum number of HTTP requests sent at the same time. See [Request concurrency limit](./README.md#request-concurrency-limit).
@@ -914,7 +914,7 @@ A failed request throws a `RequestError`. Use `isRequestError(error)` to detect 
   - `"not-connected"`: The connection could not be made.
   - `"interrupted"`: The connection failed after the request may have been sent, or the request timed out.
   - `"response"`: The server or a proxy answered with an error status.
-  - `"other"`: Any other cause, such as an `https.Agent` passed as `agent`, or a request that was cancelled.
+  - `"other"`: Any other cause, such as a request that was cancelled.
 
 A request that hits the `timeout` option rejects with `RequestTimeoutError`, a subclass of `RequestError` with a `timeout` field. Use `isRequestTimeoutError(error)` to detect it.
 

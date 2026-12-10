@@ -1,5 +1,5 @@
 import { FileMaker } from "./filemaker";
-import { type IRequest, Request } from "./request";
+import { type IRequest, Request, assertValidAgent } from "./request";
 import { DedupeRequest } from "./dedupe-request";
 import { RetryRequest, assertValidRetries } from "./retry-request";
 import {
@@ -126,6 +126,7 @@ export class FileMakerClient {
       : undefined;
     this.timeout = normalizeTimeout(timeout);
     assertValidRetries(retries);
+    assertValidAgent(agent);
     this.retries = retries;
   }
 
