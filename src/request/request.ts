@@ -371,6 +371,7 @@ export class Request implements IRequest {
       if (!response.ok) throw responseError(response);
       throw new RequestError(messageOf(error), undefined, {
         failure: "interrupted",
+        cause: error instanceof Error ? (error.cause ?? error) : error,
       });
     }
 
