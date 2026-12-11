@@ -44,6 +44,13 @@ export interface RequestErrorDetails {
   contentType?: string;
   // Defaults to "other".
   failure?: RequestFailure;
+  // The underlying error fetch rejected with, when there was one. Node's
+  // fetch reports the real reason (such as ECONNREFUSED or a certificate
+  // error) here, behind a generic "fetch failed". Unlike response headers,
+  // of which only Content-Type is kept, the cause is kept on purpose: it
+  // holds the connection-level reason for the failure and no request headers
+  // or credentials.
+  cause?: unknown;
 }
 
 export class RequestError extends Error {
@@ -53,7 +60,10 @@ export class RequestError extends Error {
   failure: RequestFailure;
 
   constructor(message: string, data?: unknown, details?: RequestErrorDetails) {
-    super(message);
+    super(
+      message,
+      details?.cause === undefined ? undefined : { cause: details.cause },
+    );
     this.name = "RequestError";
     this.data = data;
     this.status = details?.status;
@@ -351,6 +361,7 @@ export class Request implements IRequest {
     } catch (error) {
       throw new RequestError(messageOf(error), undefined, {
         failure: failureOf(error),
+        cause: error instanceof Error ? (error.cause ?? error) : error,
       });
     }
 
@@ -363,6 +374,7 @@ export class Request implements IRequest {
       if (!response.ok) throw responseError(response);
       throw new RequestError(messageOf(error), undefined, {
         failure: "interrupted",
+        cause: error instanceof Error ? (error.cause ?? error) : error,
       });
     }
 

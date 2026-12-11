@@ -286,6 +286,40 @@ describe("Request error details", () => {
   });
 });
 
+describe("Request failure cause", () => {
+  test("keeps the underlying fetch error as the cause", async () => {
+    const reason = new Error("self-signed certificate");
+    failFetch(new TypeError("fetch failed", { cause: reason }));
+
+    const error = await errorOf(buildRequest().get("http://x"));
+
+    expect(error.cause).toBe(reason);
+  });
+
+  test("keeps the underlying cause of a body that fails mid-read", async () => {
+    const reason = Object.assign(new Error("other side closed"), {
+      code: "UND_ERR_SOCKET",
+    });
+    const body = streamingResponse();
+    body.push("{");
+    body.error(new TypeError("terminated", { cause: reason }));
+    stubFetch(body.response);
+
+    const error = await errorOf(buildRequest().get("http://x"));
+
+    expect(error.cause).toBe(reason);
+  });
+
+  test("uses a fetch error with no cause as the cause", async () => {
+    const reason = new Error("boom");
+    failFetch(reason);
+
+    const error = await errorOf(buildRequest().get("http://x"));
+
+    expect(error.cause).toBe(reason);
+  });
+});
+
 describe("Request failure kind", () => {
   const nested = (code: string) =>
     new TypeError("fetch failed", {
