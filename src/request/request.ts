@@ -46,7 +46,10 @@ export interface RequestErrorDetails {
   failure?: RequestFailure;
   // The underlying error fetch rejected with, when there was one. Node's
   // fetch reports the real reason (such as ECONNREFUSED or a certificate
-  // error) here, behind a generic "fetch failed".
+  // error) here, behind a generic "fetch failed". Unlike response headers,
+  // of which only Content-Type is kept, the cause is kept on purpose: it
+  // holds the connection-level reason for the failure and no request headers
+  // or credentials.
   cause?: unknown;
 }
 
