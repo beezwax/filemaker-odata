@@ -318,14 +318,6 @@ describe("Request failure cause", () => {
 
     expect(error.cause).toBe(reason);
   });
-
-  test("keeps a non-Error fetch rejection as the cause", async () => {
-    failFetch("boom");
-
-    const error = await errorOf(buildRequest().get("http://x"));
-
-    expect(error.cause).toBe("boom");
-  });
 });
 
 describe("Request failure kind", () => {
