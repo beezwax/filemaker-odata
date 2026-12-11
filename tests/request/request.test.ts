@@ -286,6 +286,17 @@ describe("Request error details", () => {
   });
 });
 
+describe("Request failure cause", () => {
+  test("keeps the underlying fetch error as the cause", async () => {
+    const reason = new Error("self-signed certificate");
+    failFetch(new TypeError("fetch failed", { cause: reason }));
+
+    const error = await errorOf(buildRequest().get("http://x"));
+
+    expect(error.cause).toBe(reason);
+  });
+});
+
 describe("Request failure kind", () => {
   const nested = (code: string) =>
     new TypeError("fetch failed", {
