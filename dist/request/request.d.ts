@@ -10,6 +10,7 @@ export interface RequestErrorDetails {
     status?: number;
     contentType?: string;
     failure?: RequestFailure;
+    cause?: unknown;
 }
 export declare class RequestError extends Error {
     data?: unknown;

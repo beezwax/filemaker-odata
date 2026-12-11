@@ -60,6 +60,7 @@ export declare class FileMaker {
     }>;
     private getPagedCollection;
     private resolveNextLink;
+    private toQuery;
     private parameterize;
     private parameterizeCount;
     private log;

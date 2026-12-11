@@ -2,7 +2,8 @@ import { IRequest, IResponse, RequestOptions } from './request';
 /**
  * A pool of request slots. Tasks run through `run` start immediately while a
  * slot is free and otherwise wait in a FIFO queue. A slot is released as soon
- * as its task settles, whether it succeeds or fails.
+ * as its task settles, whether it succeeds or fails. When a slot is free the
+ * task starts synchronously inside `run`, not on a later tick.
  *
  * Share one instance between several ConcurrencyLimitRequests to make them
  * compete for the same slots.
