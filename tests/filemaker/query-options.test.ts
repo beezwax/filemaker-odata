@@ -25,6 +25,11 @@ const encodedFilterCases = [
     encoded: "name%20eq%20'a%2Bb'",
   },
   {
+    label: "date-time with literal colons",
+    filter: "DATE gt 2020-01-01T10:30:00Z",
+    encoded: "DATE%20gt%202020-01-01T10:30:00Z",
+  },
+  {
     label: "contains call with a literal comma",
     filter: "contains(NAME,'x')",
     encoded: "contains(NAME,'x')",

@@ -34,7 +34,7 @@ const c = (r) => r instanceof u, T = (r) => r instanceof m, b = /* @__PURE__ */ 
   "EADDRNOTAVAIL",
   "ENETDOWN",
   "EHOSTDOWN"
-]), N = /* @__PURE__ */ new Set([
+]), A = /* @__PURE__ */ new Set([
   "ECONNRESET",
   "ECONNABORTED",
   "ETIMEDOUT",
@@ -44,19 +44,19 @@ const c = (r) => r instanceof u, T = (r) => r instanceof m, b = /* @__PURE__ */ 
   "UND_ERR_BODY_TIMEOUT",
   "ENETRESET",
   "ENOBUFS"
-]), A = (r) => {
+]), N = (r) => {
   const t = /* @__PURE__ */ new Set();
   let e = r;
   for (; typeof e == "object" && e !== null; ) {
     if (t.has(e)) return;
     t.add(e);
     const { code: s, cause: n } = e;
-    if (typeof s == "string" && (b.has(s) || N.has(s)))
+    if (typeof s == "string" && (b.has(s) || A.has(s)))
       return s;
     e = n;
   }
 }, F = (r) => {
-  const t = A(r);
+  const t = N(r);
   return t !== void 0 ? b.has(t) ? "not-connected" : "interrupted" : r instanceof TypeError && r.cause === void 0 ? "interrupted" : "other";
 }, d = (r) => r instanceof Error ? r.message : String(r), S = (r) => Object.fromEntries(r), E = (r) => new TextDecoder().decode(r), O = (r) => {
   if (r === "") return r;
@@ -494,7 +494,7 @@ class it {
 const g = () => "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (r) => {
   const t = Math.random() * 16 | 0;
   return (r == "x" ? t : t & 3 | 8).toString(16);
-}), ot = /%(24|2C|2F|3B|3D)/g, p = (r) => encodeURIComponent(r), l = (r) => encodeURIComponent(String(r)).replace(
+}), ot = /%(24|2C|2F|3B|3D|3A)/g, p = (r) => encodeURIComponent(r), l = (r) => encodeURIComponent(String(r)).replace(
   ot,
   (t, e) => String.fromCharCode(parseInt(e, 16))
 ), y = (r) => r;

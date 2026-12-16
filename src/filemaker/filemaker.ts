@@ -18,11 +18,12 @@ const uuid = () =>
 // =============================================================================
 // A query value that is safe to put in the URL. Only the helpers below make one.
 // User text is always percent-encoded, so `& # % +` and spaces can never start
-// another option. Only the OData delimiters `$ , / ; =` stay literal, where
-// FileMaker Server requires them.
+// another option. Only the OData delimiters `$ , / ; = :` stay literal, where
+// FileMaker Server requires them (`:` in date-time values like 10:30:00Z). `+`
+// stays encoded because a literal `+` in a query string means a space.
 type Encoded = string & { readonly __encoded: true };
 
-const LITERAL_DELIMITERS = /%(24|2C|2F|3B|3D)/g;
+const LITERAL_DELIMITERS = /%(24|2C|2F|3B|3D|3A)/g;
 
 const encodeText = (value: string) => encodeURIComponent(value) as Encoded;
 

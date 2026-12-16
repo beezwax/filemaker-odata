@@ -11,6 +11,9 @@ Each section lists the breaking changes of one release, newest first.
   `$select=%22ID%22,%22NAME%22`.
 - `$filter` function calls such as `contains(NAME,'x')` failed with HTTP 400 in
   1.2.0 and 1.2.1, because the comma was encoded. They work again now.
+- Unquoted date-time and time values in `$filter`, such as
+  `2020-01-01T10:30:00Z`, failed with HTTP 400 in 1.2.0 and 1.2.1, because the
+  colons were encoded. They work now.
 - If you check exact URL strings, update them to this form.
 
 ## Upgrading to 1.2.0
