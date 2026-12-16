@@ -76,7 +76,7 @@ describe("getRecords query options", () => {
 
       request.mock<{ value: Partial<MockPersonRecord>[] }>({
         type: "GET",
-        url: fm.url("people?$select=%22NAME%22&$format=application%2Fjson"),
+        url: fm.url("people?$select=%22NAME%22&$format=application/json"),
         data: { value: [{ NAME: "Fede" }] },
       });
 
@@ -93,7 +93,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: Partial<MockPersonRecord>[] }>({
         type: "GET",
         url: fm.url(
-          "people?$select=%22ID%22%2C%22NAME%22%2C%22COMPANY%22&$format=application%2Fjson",
+          "people?$select=%22ID%22,%22NAME%22,%22COMPANY%22&$format=application/json",
         ),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -108,6 +108,27 @@ describe("getRecords query options", () => {
       expect(response[0].NAME).toEqual("Fede");
       expect(response[0].COMPANY).toEqual("Beezwax");
     });
+
+    test("encodes special characters in a $select field", async () => {
+      const { fm, request } = fixtures();
+
+      request.mock<{ value: MockPersonRecord[] }>({
+        type: "GET",
+        url: fm.url(
+          "people?$select=%22A%26B%23C%25D%2BE%20F%22&$format=application/json",
+        ),
+        data: { value: [] },
+      });
+
+      await fm.getRecords<MockPersonRecord>("people", {
+        $select: ["A&B#C%D+E F"],
+      } as never);
+      expect(request.latestRequest()?.url).toEqual(
+        fm.url(
+          "people?$select=%22A%26B%23C%25D%2BE%20F%22&$format=application/json",
+        ),
+      );
+    });
   });
 
   describe("$top", () => {
@@ -116,7 +137,7 @@ describe("getRecords query options", () => {
 
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
-        url: fm.url("people?$top=5&$format=application%2Fjson"),
+        url: fm.url("people?$top=5&$format=application/json"),
         data: {
           value: [
             { ID: "1", NAME: "Person 1", COMPANY: "Company 1" },
@@ -138,7 +159,7 @@ describe("getRecords query options", () => {
 
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
-        url: fm.url("people?$skip=10&$format=application%2Fjson"),
+        url: fm.url("people?$skip=10&$format=application/json"),
         data: {
           value: [{ ID: "11", NAME: "Person 11", COMPANY: "Company 11" }],
         },
@@ -159,7 +180,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$filter=name%20eq%20'Fede'&$format=application%2Fjson",
+          "people?$filter=name%20eq%20'Fede'&$format=application/json",
         ),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -180,7 +201,7 @@ describe("getRecords query options", () => {
 
         request.mock<{ value: MockPersonRecord[] }>({
           type: "GET",
-          url: fm.url(`people?$filter=${encoded}&$format=application%2Fjson`),
+          url: fm.url(`people?$filter=${encoded}&$format=application/json`),
           data: { value: [] },
         });
 
@@ -196,7 +217,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$filter=name%20eq%20'O''Brien'&$format=application%2Fjson",
+          "people?$filter=name%20eq%20'O''Brien'&$format=application/json",
         ),
         data: {
           value: [{ ID: "1234", NAME: "O'Brien", COMPANY: "Beezwax" }],
@@ -218,7 +239,7 @@ describe("getRecords query options", () => {
 
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
-        url: fm.url("people?$expand=orders&$format=application%2Fjson"),
+        url: fm.url("people?$expand=orders&$format=application/json"),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
         },
@@ -230,13 +251,13 @@ describe("getRecords query options", () => {
       expect(response.length).toEqual(1);
     });
 
-    test("encodes a nested expand", async () => {
+    test("keeps a nested expand literal", async () => {
       const { fm, request } = fixtures();
 
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$expand=Orders(%24select%3DName%3B%24top%3D5)&$format=application%2Fjson",
+          "people?$expand=Orders($select=Name;$top=5)&$format=application/json",
         ),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -248,17 +269,34 @@ describe("getRecords query options", () => {
       });
       expect(response.length).toEqual(1);
     });
-  });
 
-  describe("$metadata", () => {
-    test("encodes the format when metadata is false", async () => {
+    test("encodes special characters in an $expand", async () => {
       const { fm, request } = fixtures();
 
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$format=application%2Fjson%3Bodata.metadata%3Dnone",
+          "people?$expand=a%26b%23c%25d%2Be%20f&$format=application/json",
         ),
+        data: { value: [] },
+      });
+
+      await fm.getRecords<MockPersonRecord>("people", {
+        $expand: "a&b#c%d+e f",
+      } as never);
+      expect(request.latestRequest()?.url).toEqual(
+        fm.url("people?$expand=a%26b%23c%25d%2Be%20f&$format=application/json"),
+      );
+    });
+  });
+
+  describe("$metadata", () => {
+    test("keeps the format literal when metadata is false", async () => {
+      const { fm, request } = fixtures();
+
+      request.mock<{ value: MockPersonRecord[] }>({
+        type: "GET",
+        url: fm.url("people?$format=application/json;odata.metadata=none"),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
         },
@@ -278,7 +316,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$orderby=%22NAME%22%20asc&$format=application%2Fjson",
+          "people?$orderby=%22NAME%22%20asc&$format=application/json",
         ),
         data: {
           value: [
@@ -302,7 +340,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$orderby=%22NAME%22%20desc&$format=application%2Fjson",
+          "people?$orderby=%22NAME%22%20desc&$format=application/json",
         ),
         data: {
           value: [
@@ -326,7 +364,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$orderby=%22COMPANY%22%20asc%2C%22NAME%22%20desc&$format=application%2Fjson",
+          "people?$orderby=%22COMPANY%22%20asc,%22NAME%22%20desc&$format=application/json",
         ),
         data: {
           value: [
@@ -350,6 +388,27 @@ describe("getRecords query options", () => {
       expect(response[1].NAME).toEqual("Alice");
       expect(response[2].COMPANY).toEqual("Beezwax");
     });
+
+    test("encodes special characters in an $orderby column", async () => {
+      const { fm, request } = fixtures();
+
+      request.mock<{ value: MockPersonRecord[] }>({
+        type: "GET",
+        url: fm.url(
+          "people?$orderby=%22A%26B%23C%25D%2BE%20F%22%20asc&$format=application/json",
+        ),
+        data: { value: [] },
+      });
+
+      await fm.getRecords<MockPersonRecord>("people", {
+        $orderby: ["A&B#C%D+E F", "asc"],
+      } as never);
+      expect(request.latestRequest()?.url).toEqual(
+        fm.url(
+          "people?$orderby=%22A%26B%23C%25D%2BE%20F%22%20asc&$format=application/json",
+        ),
+      );
+    });
   });
 
   describe("$count", () => {
@@ -358,7 +417,7 @@ describe("getRecords query options", () => {
 
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
-        url: fm.url("people?$count=true&$format=application%2Fjson"),
+        url: fm.url("people?$count=true&$format=application/json"),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
         },
@@ -375,7 +434,7 @@ describe("getRecords query options", () => {
 
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
-        url: fm.url("people?$count=false&$format=application%2Fjson"),
+        url: fm.url("people?$count=false&$format=application/json"),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
         },
@@ -395,7 +454,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: Partial<MockPersonRecord>[] }>({
         type: "GET",
         url: fm.url(
-          `people?$select=%22NAME%22%2C%22COMPANY%22&$top=10&$skip=5&$filter=company%20eq%20'Beezwax'&$orderby=%22NAME%22%20asc&$format=application%2Fjson`,
+          `people?$select=%22NAME%22,%22COMPANY%22&$top=10&$skip=5&$filter=company%20eq%20'Beezwax'&$orderby=%22NAME%22%20asc&$format=application/json`,
         ),
         data: {
           value: [{ NAME: "Fede", COMPANY: "Beezwax" }],
