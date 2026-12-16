@@ -16,6 +16,23 @@ const uuid = () =>
 
 // A wrapper around FileMaker's OData API
 // =============================================================================
+// A query value that is safe to put in the URL. Only the helpers below make one.
+// User text is always percent-encoded, so `& # % +` and spaces can never start
+// another option. Only the OData delimiters `$ , / ; =` stay literal, where
+// FileMaker Server requires them.
+type Encoded = string & { readonly __encoded: true };
+
+const LITERAL_DELIMITERS = /%(24|2C|2F|3B|3D)/g;
+
+const encodeText = (value: string) => encodeURIComponent(value) as Encoded;
+
+const encodeExpression = (value: string) =>
+  encodeURIComponent(String(value)).replace(LITERAL_DELIMITERS, (_, hex) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  ) as Encoded;
+
+const literal = (value: string) => value as Encoded;
+
 type OrderByClause<T> = [keyof T, "asc" | "desc"];
 
 // For more information on FileMaker's available query options, see:
@@ -428,43 +445,29 @@ export class FileMaker {
     return resolved.href;
   }
 
-  // Params hold already-encoded values; each option encodes its own user text
-  // with encodeURIComponent. The OData delimiters (the `,` between $select
-  // fields and $orderby clauses, `;` and `=` in $format and $expand, `/` and
-  // `$` in $expand paths) stay literal, because FileMaker Server rejects or
-  // ignores them when percent-encoded.
-  private toQuery(params: Record<string, string | number>) {
+  private toQuery(params: Record<string, Encoded | number>) {
     return Object.entries(params)
       .map(([key, value]) => `${key}=${value}`)
       .join("&");
   }
 
-  private encodeFilter(filter: string) {
-    return encodeURIComponent(String(filter));
-  }
-
   private parameterize<T>(options: QueryOptions<T> = {}) {
-    const params: Record<string, string | number> = {};
+    const params: Record<string, Encoded | number> = {};
 
     if (options.$select !== undefined)
       params.$select = options.$select
-        .map((field) =>
-          encodeURIComponent(`"${String(field).replaceAll('"', '""')}"`),
-        )
-        .join(",");
+        .map((field) => encodeText(`"${String(field).replaceAll('"', '""')}"`))
+        .join(",") as Encoded;
 
     if (options.$top !== undefined) params.$top = options.$top;
 
     if (options.$skip !== undefined) params.$skip = options.$skip;
 
     if (options.$filter !== undefined)
-      params.$filter = this.encodeFilter(options.$filter);
+      params.$filter = encodeExpression(options.$filter);
 
     if (options.$expand !== undefined)
-      params.$expand = encodeURIComponent(options.$expand).replace(
-        /%(24|2C|2F|3B|3D)/g,
-        (_, hex) => String.fromCharCode(parseInt(hex, 16)),
-      );
+      params.$expand = encodeExpression(options.$expand);
 
     if (options.$orderby !== undefined) {
       const clause: OrderByClause<T>[] = Array.isArray(options.$orderby[0])
@@ -472,15 +475,17 @@ export class FileMaker {
         : [options.$orderby as OrderByClause<T>];
 
       params.$orderby = clause
-        .map(([key, order]) => encodeURIComponent(`"${String(key)}" ${order}`))
-        .join(",");
+        .map(([key, order]) => encodeText(`"${String(key)}" ${order}`))
+        .join(",") as Encoded;
     }
 
     if (options.$count !== undefined)
-      params.$count = options.$count ? "true" : "false";
+      params.$count = literal(options.$count ? "true" : "false");
 
     const includeMetadata = options.$metadata ?? true;
-    params.$format = `${options.$format === "xml" ? "application/xml" : "application/json"}${includeMetadata ? "" : ";odata.metadata=none"}`;
+    params.$format = literal(
+      `${options.$format === "xml" ? "application/xml" : "application/json"}${includeMetadata ? "" : ";odata.metadata=none"}`,
+    );
 
     return this.toQuery(params);
   }
@@ -488,9 +493,7 @@ export class FileMaker {
   private parameterizeCount<T>(options?: CountQueryOptions<T>) {
     if (options?.$filter === undefined) return "";
 
-    return this.toQuery({
-      $filter: this.encodeFilter(options.$filter),
-    });
+    return this.toQuery({ $filter: encodeExpression(options.$filter) });
   }
 
   private log(value: unknown) {

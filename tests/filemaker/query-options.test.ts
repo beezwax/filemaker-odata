@@ -12,12 +12,27 @@ const encodedFilterCases = [
   {
     label: "ampersand",
     filter: "name eq 'a&$top=1'",
-    encoded: "name%20eq%20'a%26%24top%3D1'",
+    encoded: "name%20eq%20'a%26$top=1'",
   },
   {
     label: "hash",
     filter: "name eq 'a#b'",
     encoded: "name%20eq%20'a%23b'",
+  },
+  {
+    label: "plus",
+    filter: "name eq 'a+b'",
+    encoded: "name%20eq%20'a%2Bb'",
+  },
+  {
+    label: "contains call with a literal comma",
+    filter: "contains(NAME,'x')",
+    encoded: "contains(NAME,'x')",
+  },
+  {
+    label: "startswith call with a literal comma",
+    filter: "startswith(NAME,'x')",
+    encoded: "startswith(NAME,'x')",
   },
 ];
 
