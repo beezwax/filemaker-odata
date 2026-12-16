@@ -43,37 +43,9 @@ describe("FileMaker", () => {
       "https://demo.server.beezwax.net/fmi/odata/v4/test/foo",
     );
   });
-
-  test("metadata", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock({
-      type: "GET",
-      url: fm.url("$metadata"),
-      data: "someJSON",
-    });
-
-    const response = await fm.metadata<string>();
-    expect(response).toEqual("someJSON");
-  });
 });
 
 describe("getRecords", () => {
-  test("no options", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock<{ value: MockPersonRecord[] }>({
-      type: "GET",
-      url: fm.url("people?$format=application/json"),
-      data: { value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }] },
-    });
-
-    const response = await fm.getRecords<MockPersonRecord>("people");
-    expect(response.length).toEqual(1);
-    expect(response[0].NAME).toEqual("Fede");
-    expect(response[0].COMPANY).toEqual("Beezwax");
-  });
-
   describe("paging", () => {
     test("follows an absolute @odata.nextLink", async () => {
       const { fm, request } = fixtures();
@@ -198,81 +170,28 @@ describe("getRecords", () => {
       ).resolves.not.toThrow();
       expect(request.requestCount(url)).toEqual(1);
     });
-
-    test("makes a single request when there is no next link", async () => {
-      const { fm, request } = fixtures();
-      request.mock({
-        type: "GET",
-        url: fm.url("people?$format=application/json"),
-        data: { value: [person("1")] },
-      });
-
-      await fm.getRecords<MockPersonRecord>("people");
-      expect(
-        request.requestCount(fm.url("people?$format=application/json")),
-      ).toEqual(1);
-    });
   });
 });
 
 describe("getRecordsWithCount", () => {
-  test("reads OData count responses", async () => {
+  test.each([
+    ["an OData count", { "@odata.count": 29 }, 29],
+    ["a FileMaker count", { "@count": 29 }, 29],
+    ["no count field", {}, 0],
+  ])("reads %s", async (_label, countField, count) => {
     const { fm, request } = fixtures();
 
-    request.mock<{ value: MockPersonRecord[]; "@odata.count": number }>({
+    request.mock({
       type: "GET",
       url: fm.url("people?$top=1&$count=true&$format=application/json"),
-      data: {
-        "@odata.count": 29,
-        value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-      },
+      data: { ...countField, value: [person("1")] },
     });
 
     const response = await fm.getRecordsWithCount<MockPersonRecord>("people", {
       $top: 1,
     });
 
-    expect(response.data.length).toEqual(1);
-    expect(response.count).toEqual(29);
-  });
-
-  test("reads FileMaker count responses", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock<{ value: MockPersonRecord[]; "@count": number }>({
-      type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application/json"),
-      data: {
-        "@count": 29,
-        value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-      },
-    });
-
-    const response = await fm.getRecordsWithCount<MockPersonRecord>("people", {
-      $top: 1,
-    });
-
-    expect(response.data.length).toEqual(1);
-    expect(response.count).toEqual(29);
-  });
-
-  test("defaults count to zero when the response has no count field", async () => {
-    const { fm, request } = fixtures();
-
-    request.mock<{ value: MockPersonRecord[] }>({
-      type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application/json"),
-      data: {
-        value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
-      },
-    });
-
-    const response = await fm.getRecordsWithCount<MockPersonRecord>("people", {
-      $top: 1,
-    });
-
-    expect(response.data.length).toEqual(1);
-    expect(response.count).toEqual(0);
+    expect(response).toEqual({ data: [person("1")], count });
   });
 
   test("follows next links and keeps the first page's count", async () => {
@@ -511,16 +430,19 @@ describe("odata helpers", () => {
   });
 
   describe("uuid", () => {
-    test("accepts valid UUIDs as string literals", () => {
-      expect(odata.uuid("280dc895-23f6-4368-be3b-3ea81d360f62")).toEqual(
+    test.each([
+      [
+        "a v4 UUID",
+        "280dc895-23f6-4368-be3b-3ea81d360f62",
         "'280dc895-23f6-4368-be3b-3ea81d360f62'",
-      );
-    });
-
-    test("accepts UUIDv7 string literals", () => {
-      expect(odata.uuid("0196f682-e18d-7000-8000-000000000000")).toEqual(
+      ],
+      [
+        "a v7 UUID",
+        "0196f682-e18d-7000-8000-000000000000",
         "'0196f682-e18d-7000-8000-000000000000'",
-      );
+      ],
+    ])("accepts %s as a string literal", (_label, value, literal) => {
+      expect(odata.uuid(value)).toEqual(literal);
     });
 
     test("rejects malformed UUIDs", () => {

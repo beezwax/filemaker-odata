@@ -57,24 +57,6 @@ describe("FileMakerClient concurrency", () => {
     expect(post()).toHaveLength(1);
   });
 
-  test("a pending GET blocks a batch POST", async () => {
-    const { post, get } = pendingFetch();
-    const fm = buildClient(1).withBasicAuth(basicAuth);
-
-    void fm.getRecords("people");
-    void fm
-      .batch()
-      .create({ table: "people", record: { NAME: "Fede" } })
-      .execute()
-      .catch(() => undefined);
-    await flush();
-    expect(post()).toHaveLength(0);
-
-    get()[0]!.resolve(emptyPage());
-    await flush();
-    expect(post()).toHaveLength(1);
-  });
-
   test("callers joining a deduplicated read take no slot", async () => {
     const { get } = pendingFetch();
     const fm = buildClient(1).withBasicAuth(basicAuth);

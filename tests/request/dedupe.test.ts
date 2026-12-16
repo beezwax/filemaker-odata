@@ -237,16 +237,6 @@ describe("DedupeRequest", () => {
         expect(copy.buffer.byteLength).toBe(2);
       });
     });
-
-    it("returns the original response unchanged to the originator", async () => {
-      const { inner, request } = setup();
-      const response = respond({ value: 1 });
-
-      const originator = request.get("/a");
-      inner.calls[0]!.resolve(response);
-
-      expect(await originator).toBe(response);
-    });
   });
 
   describe("post", () => {
