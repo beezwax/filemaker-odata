@@ -16,6 +16,24 @@ const uuid = () =>
 
 // A wrapper around FileMaker's OData API
 // =============================================================================
+// A query value that is safe to put in the URL. Only the helpers below make one.
+// User text is always percent-encoded, so `& # % +` and spaces can never start
+// another option. Only the OData delimiters `$ , / ; = :` stay literal, where
+// FileMaker Server requires them (`:` in date-time values like 10:30:00Z). `+`
+// stays encoded because a literal `+` in a query string means a space.
+type Encoded = string & { readonly __encoded: true };
+
+const LITERAL_DELIMITERS = /%(24|2C|2F|3B|3D|3A)/g;
+
+const encodeText = (value: string) => encodeURIComponent(value) as Encoded;
+
+const encodeExpression = (value: string) =>
+  encodeURIComponent(String(value)).replace(LITERAL_DELIMITERS, (_, hex) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  ) as Encoded;
+
+const literal = (value: string) => value as Encoded;
+
 type OrderByClause<T> = [keyof T, "asc" | "desc"];
 
 // For more information on FileMaker's available query options, see:
@@ -428,28 +446,29 @@ export class FileMaker {
     return resolved.href;
   }
 
-  // Params hold raw values; this is the only place they are encoded.
-  private toQuery(params: Record<string, string | number>) {
+  private toQuery(params: Record<string, Encoded | number>) {
     return Object.entries(params)
-      .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+      .map(([key, value]) => `${key}=${value}`)
       .join("&");
   }
 
   private parameterize<T>(options: QueryOptions<T> = {}) {
-    const params: Record<string, string | number> = {};
+    const params: Record<string, Encoded | number> = {};
 
     if (options.$select !== undefined)
       params.$select = options.$select
-        .map((field) => `"${String(field).replaceAll('"', '""')}"`)
-        .join(",");
+        .map((field) => encodeText(`"${String(field).replaceAll('"', '""')}"`))
+        .join(",") as Encoded;
 
     if (options.$top !== undefined) params.$top = options.$top;
 
     if (options.$skip !== undefined) params.$skip = options.$skip;
 
-    if (options.$filter !== undefined) params.$filter = options.$filter;
+    if (options.$filter !== undefined)
+      params.$filter = encodeExpression(options.$filter);
 
-    if (options.$expand !== undefined) params.$expand = options.$expand;
+    if (options.$expand !== undefined)
+      params.$expand = encodeExpression(options.$expand);
 
     if (options.$orderby !== undefined) {
       const clause: OrderByClause<T>[] = Array.isArray(options.$orderby[0])
@@ -457,15 +476,17 @@ export class FileMaker {
         : [options.$orderby as OrderByClause<T>];
 
       params.$orderby = clause
-        .map(([key, order]) => `"${String(key)}" ${order}`)
-        .join(",");
+        .map(([key, order]) => encodeText(`"${String(key)}" ${order}`))
+        .join(",") as Encoded;
     }
 
     if (options.$count !== undefined)
-      params.$count = options.$count ? "true" : "false";
+      params.$count = literal(options.$count ? "true" : "false");
 
     const includeMetadata = options.$metadata ?? true;
-    params.$format = `${options.$format === "xml" ? "application/xml" : "application/json"}${includeMetadata ? "" : ";odata.metadata=none"}`;
+    params.$format = literal(
+      `${options.$format === "xml" ? "application/xml" : "application/json"}${includeMetadata ? "" : ";odata.metadata=none"}`,
+    );
 
     return this.toQuery(params);
   }
@@ -473,7 +494,7 @@ export class FileMaker {
   private parameterizeCount<T>(options?: CountQueryOptions<T>) {
     if (options?.$filter === undefined) return "";
 
-    return this.toQuery({ $filter: String(options.$filter) });
+    return this.toQuery({ $filter: encodeExpression(options.$filter) });
   }
 
   private log(value: unknown) {

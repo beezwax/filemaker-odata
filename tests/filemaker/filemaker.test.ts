@@ -64,7 +64,7 @@ describe("getRecords", () => {
 
     request.mock<{ value: MockPersonRecord[] }>({
       type: "GET",
-      url: fm.url("people?$format=application%2Fjson"),
+      url: fm.url("people?$format=application/json"),
       data: { value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }] },
     });
 
@@ -79,7 +79,7 @@ describe("getRecords", () => {
       const { fm, request } = fixtures();
       mockPageChain(request, [
         {
-          url: fm.url("people?$format=application%2Fjson"),
+          url: fm.url("people?$format=application/json"),
           records: [person("1")],
         },
         { url: fm.url("people?$skiptoken=1"), records: [person("2")] },
@@ -95,7 +95,7 @@ describe("getRecords", () => {
         request,
         [
           {
-            url: fm.url("people?$format=application%2Fjson"),
+            url: fm.url("people?$format=application/json"),
             records: [person("1")],
           },
           { url: fm.url("people?$skiptoken=1"), records: [person("2")] },
@@ -112,7 +112,7 @@ describe("getRecords", () => {
       const { fm, request } = fixtures();
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application%2Fjson"),
+        url: fm.url("people?$format=application/json"),
         data: {
           value: [person("1")],
           "@odata.nextLink": "people?$skiptoken=10000",
@@ -137,7 +137,7 @@ describe("getRecords", () => {
         "https://evil.example.com/fmi/odata/v4/test/people?$skiptoken=1";
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application%2Fjson"),
+        url: fm.url("people?$format=application/json"),
         data: { value: [person("1")], "@odata.nextLink": evil },
       });
 
@@ -151,7 +151,7 @@ describe("getRecords", () => {
       const { fm, request } = fixtures();
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application%2Fjson"),
+        url: fm.url("people?$format=application/json"),
         data: {
           value: [person("1")],
           "@odata.nextLink": fm.url("people?$skiptoken=1"),
@@ -170,7 +170,7 @@ describe("getRecords", () => {
         "https://evil.example.com/fmi/odata/v4/test/people?$skiptoken=2";
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application%2Fjson"),
+        url: fm.url("people?$format=application/json"),
         data: {
           value: [person("1")],
           "@odata.nextLink": fm.url("people?$skiptoken=1"),
@@ -190,7 +190,7 @@ describe("getRecords", () => {
 
     test("does not page XML responses", async () => {
       const { fm, request } = fixtures();
-      const url = fm.url("people?$format=application%2Fxml");
+      const url = fm.url("people?$format=application/xml");
       request.mock<string>({ type: "GET", url, data: "<feed/>" });
 
       await expect(
@@ -203,13 +203,13 @@ describe("getRecords", () => {
       const { fm, request } = fixtures();
       request.mock({
         type: "GET",
-        url: fm.url("people?$format=application%2Fjson"),
+        url: fm.url("people?$format=application/json"),
         data: { value: [person("1")] },
       });
 
       await fm.getRecords<MockPersonRecord>("people");
       expect(
-        request.requestCount(fm.url("people?$format=application%2Fjson")),
+        request.requestCount(fm.url("people?$format=application/json")),
       ).toEqual(1);
     });
   });
@@ -221,7 +221,7 @@ describe("getRecordsWithCount", () => {
 
     request.mock<{ value: MockPersonRecord[]; "@odata.count": number }>({
       type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application%2Fjson"),
+      url: fm.url("people?$top=1&$count=true&$format=application/json"),
       data: {
         "@odata.count": 29,
         value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -241,7 +241,7 @@ describe("getRecordsWithCount", () => {
 
     request.mock<{ value: MockPersonRecord[]; "@count": number }>({
       type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application%2Fjson"),
+      url: fm.url("people?$top=1&$count=true&$format=application/json"),
       data: {
         "@count": 29,
         value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -261,7 +261,7 @@ describe("getRecordsWithCount", () => {
 
     request.mock<{ value: MockPersonRecord[] }>({
       type: "GET",
-      url: fm.url("people?$top=1&$count=true&$format=application%2Fjson"),
+      url: fm.url("people?$top=1&$count=true&$format=application/json"),
       data: {
         value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
       },
@@ -277,7 +277,7 @@ describe("getRecordsWithCount", () => {
 
   test("follows next links and keeps the first page's count", async () => {
     const { fm, request } = fixtures();
-    const url = fm.url("people?$count=true&$format=application%2Fjson");
+    const url = fm.url("people?$count=true&$format=application/json");
     request.mock({
       type: "GET",
       url,
@@ -307,7 +307,7 @@ describe("subquery", () => {
     const { fm, request } = fixtures();
     request.mock({
       type: "GET",
-      url: fm.url("people('1')/pets?$format=application%2Fjson"),
+      url: fm.url("people('1')/pets?$format=application/json"),
       data: { value: [{ ID: "1" }] },
     });
 
@@ -319,7 +319,7 @@ describe("subquery", () => {
     const { fm, request } = fixtures();
     request.mock({
       type: "GET",
-      url: fm.url("people('1')/pets?$format=application%2Fjson"),
+      url: fm.url("people('1')/pets?$format=application/json"),
       data: {
         value: [{ ID: "1" }],
         "@nextLink": fm.url("people('1')/pets?$skiptoken=1"),
@@ -387,7 +387,7 @@ describe("getRecord", () => {
 
     request.mock<MockPersonRecord>({
       type: "GET",
-      url: fm.url("people('1234')?$format=application%2Fjson"),
+      url: fm.url("people('1234')?$format=application/json"),
       data: { ID: "1234", NAME: "Fede", COMPANY: "Beezwax" },
     });
 
@@ -402,7 +402,7 @@ describe("getRecord", () => {
 
     request.mock<MockPersonRecord>({
       type: "GET",
-      url: fm.url("people('test%40example.com')?$format=application%2Fjson"),
+      url: fm.url("people('test%40example.com')?$format=application/json"),
       data: {
         ID: "test@example.com",
         NAME: "Test User",
