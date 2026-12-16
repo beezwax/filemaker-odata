@@ -429,33 +429,40 @@ export class FileMaker {
   }
 
   // Params hold already-encoded values; each option encodes its own user text
-  // with `enc`. The OData delimiters (the `,` between $select fields and
-  // $orderby clauses, `;` and `=` in $format and $expand) stay literal,
-  // because FileMaker Server rejects or ignores them when percent-encoded.
+  // with encodeURIComponent. The OData delimiters (the `,` between $select
+  // fields and $orderby clauses, `;` and `=` in $format and $expand, `/` and
+  // `$` in $expand paths) stay literal, because FileMaker Server rejects or
+  // ignores them when percent-encoded.
   private toQuery(params: Record<string, string | number>) {
     return Object.entries(params)
       .map(([key, value]) => `${key}=${value}`)
       .join("&");
   }
 
+  private encodeFilter(filter: string) {
+    return encodeURIComponent(String(filter));
+  }
+
   private parameterize<T>(options: QueryOptions<T> = {}) {
-    const enc = encodeURIComponent;
     const params: Record<string, string | number> = {};
 
     if (options.$select !== undefined)
       params.$select = options.$select
-        .map((field) => enc(`"${String(field).replaceAll('"', '""')}"`))
+        .map((field) =>
+          encodeURIComponent(`"${String(field).replaceAll('"', '""')}"`),
+        )
         .join(",");
 
     if (options.$top !== undefined) params.$top = options.$top;
 
     if (options.$skip !== undefined) params.$skip = options.$skip;
 
-    if (options.$filter !== undefined) params.$filter = enc(options.$filter);
+    if (options.$filter !== undefined)
+      params.$filter = this.encodeFilter(options.$filter);
 
     if (options.$expand !== undefined)
-      params.$expand = enc(options.$expand).replace(
-        /%(24|28|29|2C|3B|3D)/g,
+      params.$expand = encodeURIComponent(options.$expand).replace(
+        /%(24|2C|2F|3B|3D)/g,
         (_, hex) => String.fromCharCode(parseInt(hex, 16)),
       );
 
@@ -465,7 +472,7 @@ export class FileMaker {
         : [options.$orderby as OrderByClause<T>];
 
       params.$orderby = clause
-        .map(([key, order]) => enc(`"${String(key)}" ${order}`))
+        .map(([key, order]) => encodeURIComponent(`"${String(key)}" ${order}`))
         .join(",");
     }
 
@@ -482,7 +489,7 @@ export class FileMaker {
     if (options?.$filter === undefined) return "";
 
     return this.toQuery({
-      $filter: encodeURIComponent(String(options.$filter)),
+      $filter: this.encodeFilter(options.$filter),
     });
   }
 

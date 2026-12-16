@@ -257,7 +257,7 @@ describe("getRecords query options", () => {
       request.mock<{ value: MockPersonRecord[] }>({
         type: "GET",
         url: fm.url(
-          "people?$expand=Orders($select=Name;$top=5)&$format=application/json",
+          "people?$expand=Orders($select=Name,Total;$top=5),Orders/Items&$format=application/json",
         ),
         data: {
           value: [{ ID: "1234", NAME: "Fede", COMPANY: "Beezwax" }],
@@ -265,7 +265,7 @@ describe("getRecords query options", () => {
       });
 
       const response = await fm.getRecords<MockPersonRecord>("people", {
-        $expand: "Orders($select=Name;$top=5)",
+        $expand: "Orders($select=Name,Total;$top=5),Orders/Items",
       });
       expect(response.length).toEqual(1);
     });
