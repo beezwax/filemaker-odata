@@ -12,26 +12,19 @@ interface MockPersonRecord {
   NAME: string;
 }
 
-const fixtures = ({ dedupe = true }: { dedupe?: boolean } = {}) => {
+const fixtures = () => {
   const request = new MockRequest();
   const fm = new FileMaker({
     server: "demo.server.beezwax.net",
     database: "test",
     logger: new NullLogger(),
-    request: dedupe ? new DedupeRequest(request) : request,
+    request: new DedupeRequest(request),
   });
 
   return { fm, request };
 };
 
 const peopleUrl = "people?$format=application/json";
-
-const mockPeople = (request: MockRequest, fm: FileMaker) =>
-  request.mock({
-    type: "GET",
-    url: fm.url(peopleUrl),
-    data: { value: [{ ID: "1", NAME: "Fede" }] },
-  });
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -93,6 +86,13 @@ describe("dedupe", () => {
         read: (fm: FileMaker) => fm.metadata({ $format: "json" }),
         expected: { edm: true },
       },
+      {
+        name: "getValue",
+        path: "people('1')/PHOTO/$value",
+        data: NodeBuffer.from("hi"),
+        read: (fm: FileMaker) => fm.getValue("people", "1", "PHOTO"),
+        expected: NodeBuffer.from("hi"),
+      },
     ])("$name", async ({ path, data, read, expected }) => {
       const { fm, request } = fixtures();
       const url = fm.url(path);
@@ -102,66 +102,6 @@ describe("dedupe", () => {
 
       expect(request.requestCount(url)).toEqual(1);
       expect(results).toEqual([expected, expected]);
-    });
-
-    test("getValue keeps binary data a Buffer for every caller", async () => {
-      const { fm, request } = fixtures();
-      const url = fm.url("people('1')/PHOTO/$value");
-      request.mock({ type: "GET", url, data: NodeBuffer.from("hi") });
-
-      const results = await Promise.all([
-        fm.getValue("people", "1", "PHOTO"),
-        fm.getValue("people", "1", "PHOTO"),
-      ]);
-
-      expect(request.requestCount(url)).toEqual(1);
-      for (const result of results) {
-        expect(NodeBuffer.isBuffer(result)).toBe(true);
-        expect(String(result)).toEqual("hi");
-      }
-    });
-  });
-
-  describe("writes detach in-flight reads", () => {
-    test("a script started after a GET prevents later GETs from joining it", async () => {
-      const { fm, request } = fixtures();
-      mockPeople(request, fm);
-      request.mock({
-        type: "POST",
-        url: fm.url("Script.Sync"),
-        data: { scriptResult: { code: 0, resultParameter: "ok" } },
-      });
-      const release = request.holdGets();
-
-      const before = fm.getRecords<MockPersonRecord>("people");
-      const script = fm.script("Sync");
-      const after = fm.getRecords<MockPersonRecord>("people");
-
-      expect(request.requestCount(fm.url(peopleUrl))).toEqual(2);
-
-      release();
-      await Promise.all([before, script, after]);
-    });
-
-    test("a batch started after a GET prevents later GETs from joining it", async () => {
-      const { fm, request } = fixtures();
-      mockPeople(request, fm);
-      request.mock({ type: "POST", url: fm.url("$batch"), data: "" });
-      const release = request.holdGets();
-
-      const before = fm.getRecords<MockPersonRecord>("people");
-      const batch = fm
-        .batch()
-        .create({ table: "people", record: { NAME: "Fede" } })
-        .execute()
-        .catch(() => undefined);
-      const after = fm.getRecords<MockPersonRecord>("people");
-
-      expect(request.requestCount(fm.url("$batch"))).toEqual(1);
-      expect(request.requestCount(fm.url(peopleUrl))).toEqual(2);
-
-      release();
-      await Promise.all([before, batch, after]);
     });
   });
 

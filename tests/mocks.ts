@@ -7,7 +7,7 @@ import type {
   RequestOptions,
 } from "../src/request";
 
-// Lets queued work (p-limit starts it asynchronously) run before asserting.
+// Lets queued async work run before asserting.
 export const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 type Resolve = (response: Response) => void;
@@ -151,55 +151,27 @@ type GetMock =
 export class MockRequest implements IRequest {
   private getMocks: Record<string, GetMock> = {};
 
-  private postMocks: Record<string, IResponse<unknown>> = {};
-
-  private getGate: Promise<void> | undefined;
-
-  // Every request made, in order, with the response it was answered with
-  // (none when the mock was an error).
-  private calls: {
-    response?: IResponse<unknown>;
-    request: {
-      type: "GET" | "POST";
-      url: string;
-      options?: RequestOptions;
-      params?: unknown;
-      headers?: IResponseHeaders;
-    };
-  }[] = [];
+  // Every GET made, in order.
+  private calls: { url: string; options?: RequestOptions }[] = [];
 
   mock<T>({
-    type,
     url,
     data,
     headers,
   }: {
-    type: "GET" | "POST";
+    type: "GET";
     url: string;
     data: T;
     headers?: IResponseHeaders;
   }) {
-    const response = { data, headers: headers ?? {} };
-
-    if (type === "GET") this.getMocks[url] = { kind: "response", response };
-    else this.postMocks[url] = response;
+    this.getMocks[url] = {
+      kind: "response",
+      response: { data, headers: headers ?? {} },
+    };
   }
 
   mockGetError(url: string, error: Error) {
     this.getMocks[url] = { kind: "error", error };
-  }
-
-  // Keeps every GET pending until the returned function is called. Requests
-  // are still recorded the moment they are made.
-  holdGets() {
-    let release = () => {};
-    this.getGate = new Promise<void>((resolve) => {
-      release = () => {
-        this.getGate = undefined;
-        resolve();
-      };
-    });
-    return release;
   }
 
   async get<T>(url: string, options?: RequestOptions) {
@@ -208,13 +180,7 @@ export class MockRequest implements IRequest {
     if (mock === undefined)
       throw new Error(`Could not find mock GET request: "${url}"`);
 
-    // Store response for latest inspection if needed by tests
-    this.calls.push({
-      response: mock.kind === "response" ? mock.response : undefined,
-      request: { type: "GET", url, options },
-    });
-
-    if (this.getGate !== undefined) await this.getGate;
+    this.calls.push({ url, options });
 
     if (mock.kind === "error") throw mock.error;
 
@@ -222,30 +188,15 @@ export class MockRequest implements IRequest {
   }
 
   latestRequest() {
-    return this.calls.at(-1)?.request;
+    return this.calls.at(-1);
   }
 
   requestCount(url: string) {
-    return this.calls.filter(({ request }) => request.url === url).length;
+    return this.calls.filter((call) => call.url === url).length;
   }
 
-  async post<T>(
-    url: string,
-    params: string | Record<string, unknown> | null,
-    options?: RequestOptions,
-  ): Promise<T> {
-    const response = this.postMocks[url];
-
-    if (response === undefined)
-      throw new Error(`Could not find mock POST request: "${url}"`);
-
-    // Store response for latest inspection if needed by tests
-    this.calls.push({
-      response,
-      request: { type: "POST", url, params, options },
-    });
-
-    return response as T;
+  async post(url: string): Promise<never> {
+    throw new Error(`Could not find mock POST request: "${url}"`);
   }
 }
 

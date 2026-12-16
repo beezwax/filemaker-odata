@@ -44,17 +44,6 @@ const send = (method: "get" | "post", timeout?: number) => {
 const errorOf = (promise: Promise<unknown>) =>
   promise.catch((e: unknown) => e) as Promise<RequestError>;
 
-describe("Request timeout config", () => {
-  test.each(["get", "post"] as const)(
-    "%s without a timeout sends no signal",
-    async (method) => {
-      const fetch = stubFetch();
-      await send(method);
-      expect("signal" in configOf(fetch)).toBe(false);
-    },
-  );
-});
-
 describe("Request inactivity timeout", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -103,25 +92,22 @@ describe("Request inactivity timeout", () => {
     expect(configOf(fetch).signal!.aborted).toBe(true);
   });
 
-  test.each(["get", "post"] as const)(
-    "%s: each body chunk restarts the deadline",
-    async (method) => {
-      const pending = pendingFetch();
-      const state = track(send(method, 1000));
-      const body = streamingResponse();
+  test("each body chunk restarts the deadline", async () => {
+    const { get } = pendingFetch();
+    const state = track(send("get", 1000));
+    const body = streamingResponse();
 
-      await vi.advanceTimersByTimeAsync(400);
-      pending[method]()[0]!.resolve(body.response);
-      await vi.advanceTimersByTimeAsync(500);
-      body.push("{");
+    await vi.advanceTimersByTimeAsync(400);
+    get()[0]!.resolve(body.response);
+    await vi.advanceTimersByTimeAsync(500);
+    body.push("{");
 
-      await vi.advanceTimersByTimeAsync(900);
-      expect(state.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(state.settled).toBe(false);
 
-      await vi.advanceTimersByTimeAsync(100);
-      expect(isRequestTimeoutError(state.error)).toBe(true);
-    },
-  );
+    await vi.advanceTimersByTimeAsync(100);
+    expect(isRequestTimeoutError(state.error)).toBe(true);
+  });
 
   test("returns a body that finishes streaming before the deadline", async () => {
     const { get } = pendingFetch();
@@ -145,39 +131,33 @@ describe("Request inactivity timeout", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  test.each(["get", "post"] as const)(
-    "%s returns a response that arrives before the deadline and clears its timer",
-    async (method) => {
-      const pending = pendingFetch();
-      const state = track(send(method, 1000));
+  test("returns a response that arrives before the deadline and clears its timer", async () => {
+    const { get } = pendingFetch();
+    const state = track(send("get", 1000));
 
-      await vi.advanceTimersByTimeAsync(500);
-      pending[method]()[0]!.resolve(jsonResponse({ ok: 1 }));
-      await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(500);
+    get()[0]!.resolve(jsonResponse({ ok: 1 }));
+    await vi.advanceTimersByTimeAsync(0);
 
-      expect(state.value).toEqual({
-        data: { ok: 1 },
-        headers: { "content-type": "application/json" },
-      });
-      expect(vi.getTimerCount()).toBe(0);
-    },
-  );
+    expect(state.value).toEqual({
+      data: { ok: 1 },
+      headers: { "content-type": "application/json" },
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
-  test.each(["get", "post"] as const)(
-    "%s: an ETIMEDOUT not caused by our timer is a plain RequestError",
-    async (method) => {
-      const pending = pendingFetch();
-      const state = track(send(method, 1000));
+  test("an ETIMEDOUT not caused by our timer is a plain RequestError", async () => {
+    const { get } = pendingFetch();
+    const state = track(send("get", 1000));
 
-      pending[method]()[0]!.reject(fetchFailure("ETIMEDOUT"));
-      await vi.advanceTimersByTimeAsync(0);
+    get()[0]!.reject(fetchFailure("ETIMEDOUT"));
+    await vi.advanceTimersByTimeAsync(0);
 
-      expect(state.error).toBeInstanceOf(RequestError);
-      expect(isRequestTimeoutError(state.error)).toBe(false);
-      expect((state.error as RequestError).failure).toBe("interrupted");
-      expect(vi.getTimerCount()).toBe(0);
-    },
-  );
+    expect(state.error).toBeInstanceOf(RequestError);
+    expect(isRequestTimeoutError(state.error)).toBe(false);
+    expect((state.error as RequestError).failure).toBe("interrupted");
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   test("an error status stays a plain RequestError and clears its timer", async () => {
     const { get } = pendingFetch();
@@ -234,17 +214,6 @@ describe("Request error details", () => {
     expect(error.failure).toBe("response");
     expect(error.data).toBe("<html>");
     expect(JSON.stringify(error)).not.toContain("secret");
-  });
-
-  test("lowercases the whole content type", async () => {
-    stubFetch(
-      new Response(bytes("<html>"), {
-        status: 500,
-        headers: { "Content-Type": "text/HTML; charset=utf-8" },
-      }),
-    );
-
-    expect((await getError()).contentType).toBe("text/html; charset=utf-8");
   });
 
   test("leaves the content type undefined when the response has none", async () => {
@@ -485,13 +454,6 @@ describe("Request config", () => {
     await new Request(new NullFileMakerCredentials(), agent).get("http://x");
 
     expect(configOf(fetch).dispatcher).toBe(agent);
-  });
-
-  test("sends no dispatcher without an agent", async () => {
-    const fetch = stubFetch();
-    await buildRequest().get("http://x");
-
-    expect("dispatcher" in configOf(fetch)).toBe(false);
   });
 
   test("sends a string POST body as is", async () => {

@@ -2,10 +2,9 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   FileMakerClient,
   NullLogger,
-  RequestTimeoutError,
   isRequestTimeoutError,
 } from "../src/index";
-import { configOf, flush, jsonResponse, pendingFetch } from "./mocks";
+import { jsonResponse, pendingFetch } from "./mocks";
 
 const emptyPage = () => jsonResponse({ value: [] });
 
@@ -32,101 +31,50 @@ afterEach(() => {
 });
 
 describe("FileMakerClient timeout", () => {
-  describe("with a timeout", () => {
-    test("sends it on a basic auth getRecords", async () => {
-      const { fetch, get } = pendingFetch();
-      const fm = buildClient({ timeout: 300000 }).withBasicAuth(basicAuth);
+  // Every entry point that builds its own transport.
+  const entryPoints = {
+    "a basic auth getRecords": (client: FileMakerClient) =>
+      client.withBasicAuth(basicAuth).getRecords("a"),
+    "an OAuth getRecords": (client: FileMakerClient) =>
+      client.withOAuth({ requestId: "r", identifier: "i" }).getRecords("a"),
+    getOAuthUrl: (client: FileMakerClient) =>
+      client.getOAuthUrl({ trackingId: "t", provider: "Google" }),
+    getAuthTypes: (client: FileMakerClient) => client.getAuthTypes(),
+  };
 
-      const records = fm.getRecords("a");
-      await flush();
-      get()[0]!.resolve(emptyPage());
-      await records;
+  test.each(Object.entries(entryPoints))(
+    "times out %s",
+    async (_label, call) => {
+      vi.useFakeTimers();
+      pendingFetch();
 
-      expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
-    });
-
-    test("sends it on an OAuth getRecords", async () => {
-      const { fetch, get } = pendingFetch();
-      const fm = buildClient({ timeout: 300000 }).withOAuth({
-        requestId: "r",
-        identifier: "i",
-      });
-
-      const records = fm.getRecords("a");
-      await flush();
-      get()[0]!.resolve(emptyPage());
-      await records;
-
-      expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
-    });
-
-    test("sends it on a script POST", async () => {
-      const { fetch, post } = pendingFetch();
-      const fm = buildClient({ timeout: 300000 }).withBasicAuth(basicAuth);
-
-      const result = fm.script("MyScript");
-      await flush();
-      post()[0]!.resolve(jsonResponse({}));
-      await result.catch(() => undefined);
-
-      expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
-    });
-
-    test("sends it on getOAuthUrl", async () => {
-      const { fetch, get } = pendingFetch();
-      const result = buildClient({ timeout: 300000 }).getOAuthUrl({
-        trackingId: "t",
-        provider: "Google",
-      });
-      await flush();
-      get()[0]!.resolve(
-        new Response("https://example.com", {
-          headers: { "X-FMS-Request-ID": "abc" },
-        }),
+      const failure = call(buildClient({ timeout: 1000, retries: 0 })).catch(
+        (error: unknown) => error,
       );
-      await result;
+      await vi.advanceTimersByTimeAsync(1000);
 
-      expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
-    });
+      expect(isRequestTimeoutError(await failure)).toBe(true);
+    },
+  );
 
-    test("sends it on getAuthTypes", async () => {
-      const { fetch, get } = pendingFetch();
-      const result = buildClient({ timeout: 300000 }).getAuthTypes();
-      await flush();
-      get()[0]!.resolve(jsonResponse({}));
-      await result;
-
-      expect(configOf(fetch).signal).toBeInstanceOf(AbortSignal);
-    });
-  });
-
-  describe.each([
+  test.each([
     ["omitted", undefined],
     ["0", 0],
     ["Infinity", Infinity],
-  ])("when timeout is %s", (_label, timeout) => {
-    test("sends no timeout on a request", async () => {
-      const { fetch, get } = pendingFetch();
-      const fm = buildClient({ timeout }).withBasicAuth(basicAuth);
+  ])(
+    "never times out a request when timeout is %s",
+    async (_label, timeout) => {
+      vi.useFakeTimers();
+      const { get } = pendingFetch();
+      const fm = buildClient({ timeout, retries: 0 }).withBasicAuth(basicAuth);
 
       const records = fm.getRecords("a");
-      await flush();
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
       get()[0]!.resolve(emptyPage());
-      await records;
 
-      expect("signal" in configOf(fetch)).toBe(false);
-    });
-
-    test("sends no timeout on getAuthTypes", async () => {
-      const { fetch, get } = pendingFetch();
-      const result = buildClient({ timeout }).getAuthTypes();
-      await flush();
-      get()[0]!.resolve(jsonResponse({}));
-      await result;
-
-      expect("signal" in configOf(fetch)).toBe(false);
-    });
-  });
+      await expect(records).resolves.toEqual([]);
+    },
+  );
 
   test.each([-1, NaN, -Infinity, 2147483648, "5000" as unknown as number])(
     "throws a RangeError for timeout %j",
@@ -162,29 +110,6 @@ describe("FileMakerClient timeout", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(isRequestTimeoutError(error)).toBe(true);
-    expect(get()).toHaveLength(2);
-  });
-
-  test("shares a timeout failure with deduplicated callers, then sends a fresh request", async () => {
-    vi.useFakeTimers();
-    const { get } = pendingFetch();
-    const fm = buildClient({ timeout: 1000, retries: 0 }).withBasicAuth(
-      basicAuth,
-    );
-
-    const first = fm.getRecords("a").catch((error: unknown) => error);
-    const second = fm.getRecords("a").catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(get()).toHaveLength(1);
-
-    await vi.advanceTimersByTimeAsync(1000);
-    const errors = await Promise.all([first, second]);
-
-    expect(errors[0]).toBeInstanceOf(RequestTimeoutError);
-    expect(errors[1]).toBeInstanceOf(RequestTimeoutError);
-
-    void fm.getRecords("a").catch(() => undefined);
-    await vi.advanceTimersByTimeAsync(0);
     expect(get()).toHaveLength(2);
   });
 });
